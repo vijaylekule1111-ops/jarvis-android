@@ -269,18 +269,18 @@ class WakeWordService : Service() {
         val openIntent = PendingIntent.getActivity(
             this,
             2,
-            Intent(this, MainActivity::class.java).apply {
+            Intent(this, IronManHudActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notification = Notification.Builder(this, ALERT_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("JARVIS heard you")
-            .setContentText("Tap to open JARVIS.")
+            .setContentTitle("JARVIS is awake")
+            .setContentText("Tap to open the full-screen holographic interface.")
             .setContentIntent(openIntent)
             .setAutoCancel(true)
-            .setPriority(Notification.PRIORITY_DEFAULT)
+            .setPriority(Notification.PRIORITY_HIGH)
             .build()
         getSystemService(NotificationManager::class.java)
             .notify(WAKE_NOTIFICATION_ID, notification)
