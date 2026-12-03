@@ -13,6 +13,16 @@ import android.content.pm.ServiceInfo
 import android.os.BatteryManager
 import android.os.Build
 import android.os.IBinder
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.animation.ValueAnimator
+import android.view.animation.LinearInterpolator
+import kotlin.math.min
 import com.openwakeword.OpenWakeWord
 
 class WakeWordService : Service() {
@@ -21,6 +31,10 @@ class WakeWordService : Service() {
     private var isListening = false
     private var batteryPercent = 100
     private var foregroundStarted = false
+    private var orbView: View? = null
+    private var orbAnimator: ValueAnimator? = null
+    private var windowManager: WindowManager? = null
+    private var orbParams: WindowManager.LayoutParams? = null
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -50,8 +64,21 @@ class WakeWordService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_SHOW_ORB) {
+            if (!foregroundStarted) {
+                val notification = serviceNotification("Floating JARVIS interface active")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    startForeground(SERVICE_NOTIFICATION_ID, notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+                } else startForeground(SERVICE_NOTIFICATION_ID, notification)
+                foregroundStarted = true
+            }
+            showFloatingOrb()
+            return START_STICKY
+        }
         if (intent?.action == ACTION_STOP) {
             stopDetection()
+            removeFloatingOrb()
             foregroundStarted = false
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -76,6 +103,109 @@ class WakeWordService : Service() {
             startDetectionIfAllowed()
         }
         return START_STICKY
+    }
+
+    private fun showFloatingOrb() {
+        if (orbView != null) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !android.provider.Settings.canDrawOverlays(this)) {
+            updateServiceNotification("Allow display over other apps to show the floating orb")
+            return
+        }
+        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        val size = (76 * resources.displayMetrics.density).toInt()
+        val params = WindowManager.LayoutParams(
+            size, size,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = (resources.displayMetrics.widthPixels - size - 18)
+            y = (resources.displayMetrics.heightPixels / 3)
+        }
+        val orb = object : View(this) {
+            private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            private var phase = 0f
+            override fun onDraw(canvas: Canvas) {
+                super.onDraw(canvas)
+                val phase = (tag as? Float) ?: 0f
+                val cx = width / 2f
+                val cy = height / 2f
+                val radius = min(width, height) * 0.34f
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 2.5f * resources.displayMetrics.density
+                paint.color = android.graphics.Color.argb(150, 45, 205, 255)
+                canvas.drawCircle(cx, cy, radius * (1f + 0.12f * kotlin.math.sin(phase)), paint)
+                paint.strokeWidth = 1.5f * resources.displayMetrics.density
+                canvas.drawArc(cx-radius*1.28f, cy-radius*1.28f, cx+radius*1.28f, cy+radius*1.28f,
+                    phase * 90f, 245f, false, paint)
+                paint.style = Paint.Style.FILL
+                paint.color = android.graphics.Color.argb(45, 25, 170, 255)
+                canvas.drawCircle(cx, cy, radius * 0.85f, paint)
+                paint.color = android.graphics.Color.rgb(95, 220, 255)
+                canvas.drawCircle(cx, cy, radius * 0.19f, paint)
+            }
+        }
+        orb.setOnTouchListener(object : View.OnTouchListener {
+            private var downX = 0f
+            private var downY = 0f
+            private var startX = 0
+            private var startY = 0
+            private var moved = false
+            override fun onTouch(view: View, event: MotionEvent): Boolean {
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downX = event.rawX; downY = event.rawY
+                        startX = params.x; startY = params.y; moved = false
+                        return true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = (event.rawX - downX).toInt()
+                        val dy = (event.rawY - downY).toInt()
+                        if (kotlin.math.abs(dx) + kotlin.math.abs(dy) > 8) moved = true
+                        params.x = startX + dx; params.y = startY + dy
+                        windowManager?.updateViewLayout(view, params)
+                        return true
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        if (!moved) {
+                            val launch = Intent(this@WakeWordService, MainActivity::class.java)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                            startActivity(launch)
+                        }
+                        return true
+                    }
+                }
+                return true
+            }
+        })
+        try {
+            windowManager?.addView(orb, params)
+            orbView = orb
+            orbParams = params
+            orbAnimator = ValueAnimator.ofFloat(0f, 4f).apply {
+                duration = 4200
+                repeatCount = ValueAnimator.INFINITE
+                interpolator = LinearInterpolator()
+                addUpdateListener { value -> (orbView as? View)?.apply { tag = value.animatedValue; invalidate() } }
+                start()
+            }
+            updateServiceNotification("Floating JARVIS orb is visible")
+        } catch (_: Exception) {
+            orbView = null
+            updateServiceNotification("Could not display floating JARVIS orb")
+        }
+    }
+
+    private fun removeFloatingOrb() {
+        orbAnimator?.cancel()
+        orbAnimator = null
+        try { orbView?.let { windowManager?.removeView(it) } } catch (_: Exception) {}
+        orbView = null
+        orbParams = null
     }
 
     private fun startDetectionIfAllowed() {
@@ -167,6 +297,7 @@ class WakeWordService : Service() {
 
     override fun onDestroy() {
         stopDetection()
+        removeFloatingOrb()
         detector?.release()
         detector = null
         try {
@@ -181,6 +312,7 @@ class WakeWordService : Service() {
     companion object {
         const val ACTION_START = "com.example.jarvis.action.START_WAKE_WORD"
         const val ACTION_STOP = "com.example.jarvis.action.STOP_WAKE_WORD"
+        const val ACTION_SHOW_ORB = "com.example.jarvis.action.SHOW_FLOATING_ORB"
         private const val LOW_BATTERY_LIMIT = 20
         private const val SERVICE_NOTIFICATION_ID = 4101
         private const val WAKE_NOTIFICATION_ID = 4102
