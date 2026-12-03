@@ -58,7 +58,7 @@ export default async function handler(req, res) {
         "Content-Type": "application/json"
       },
       body: JSON.stringify({
-        model: process.env.OPENAI_MODEL || "gpt-6.2-astra",
+        model: process.env.OPENAI_MODEL || "gpt-6.2-sol",
         instructions: "You are JARVIS, a helpful, precise personal AI assistant. Reply in the same language as the user's latest message (Marathi, Hindi, or English). Use natural, clear language. Do not claim to control the phone or perform actions you have not actually performed. Ask for confirmation before any consequential action.",
         input: safeMessages,
         max_output_tokens: 500
