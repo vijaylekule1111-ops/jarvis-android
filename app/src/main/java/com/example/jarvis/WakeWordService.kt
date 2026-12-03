@@ -35,6 +35,7 @@ class WakeWordService : Service() {
     private var orbAnimator: ValueAnimator? = null
     private var windowManager: WindowManager? = null
     private var orbParams: WindowManager.LayoutParams? = null
+    private var orbState = STATE_IDLE
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -64,6 +65,11 @@ class WakeWordService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_SET_STATE) {
+            orbState = intent.getStringExtra(EXTRA_ORB_STATE) ?: STATE_IDLE
+            (orbView as? View)?.invalidate()
+            return START_STICKY
+        }
         if (intent?.action == ACTION_SHOW_ORB) {
             if (!foregroundStarted) {
                 val notification = serviceNotification("Floating JARVIS interface active")
@@ -134,19 +140,45 @@ class WakeWordService : Service() {
                 val phase = (tag as? Float) ?: 0f
                 val cx = width / 2f
                 val cy = height / 2f
-                val radius = min(width, height) * 0.34f
+                val radius = min(width, height) * 0.30f
+                val pulse = (kotlin.math.sin(phase * 2f) + 1f) / 2f
+                val accent = when (orbState) {
+                    STATE_LISTENING -> android.graphics.Color.rgb(70, 255, 190)
+                    STATE_THINKING -> android.graphics.Color.rgb(160, 115, 255)
+                    STATE_SPEAKING -> android.graphics.Color.rgb(65, 205, 255)
+                    else -> android.graphics.Color.rgb(65, 190, 255)
+                }
+                paint.color = accent
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = 2.5f * resources.displayMetrics.density
-                paint.color = android.graphics.Color.argb(150, 45, 205, 255)
-                canvas.drawCircle(cx, cy, radius * (1f + 0.12f * kotlin.math.sin(phase)), paint)
-                paint.strokeWidth = 1.5f * resources.displayMetrics.density
-                canvas.drawArc(cx-radius*1.28f, cy-radius*1.28f, cx+radius*1.28f, cy+radius*1.28f,
-                    phase * 90f, 245f, false, paint)
+                val outerScale = when (orbState) {
+                    STATE_LISTENING -> 1f + 0.22f * pulse
+                    STATE_THINKING -> 1f + 0.08f * pulse
+                    STATE_SPEAKING -> 1f + 0.16f * pulse
+                    else -> 1f + 0.06f * pulse
+                }
+                canvas.drawCircle(cx, cy, radius * outerScale, paint)
+                paint.strokeWidth = 1.8f * resources.displayMetrics.density
+                val sweep = if (orbState == STATE_THINKING) 115f else 235f
+                val rotation = if (orbState == STATE_THINKING) phase * 150f else phase * 55f
+                canvas.drawArc(cx-radius*1.38f, cy-radius*1.38f, cx+radius*1.38f, cy+radius*1.38f,
+                    rotation, sweep, false, paint)
                 paint.style = Paint.Style.FILL
                 paint.color = android.graphics.Color.argb(45, 25, 170, 255)
-                canvas.drawCircle(cx, cy, radius * 0.85f, paint)
-                paint.color = android.graphics.Color.rgb(95, 220, 255)
-                canvas.drawCircle(cx, cy, radius * 0.19f, paint)
+                canvas.drawCircle(cx, cy, radius * 0.82f, paint)
+                if (orbState == STATE_SPEAKING) {
+                    paint.color = accent
+                    val barWidth = 3.2f * resources.displayMetrics.density
+                    for (i in -2..2) {
+                        val h = (7f + 12f * kotlin.math.abs(kotlin.math.sin(phase * 2f + i))) * resources.displayMetrics.density
+                        canvas.drawRoundRect(cx + i * 7f * resources.displayMetrics.density - barWidth/2,
+                            cy-h, cx + i * 7f * resources.displayMetrics.density + barWidth/2,
+                            cy+h, barWidth, barWidth, paint)
+                    }
+                } else {
+                    paint.color = accent
+                    canvas.drawCircle(cx, cy, radius * (if (orbState == STATE_LISTENING) 0.22f + pulse*0.08f else 0.19f), paint)
+                }
             }
         }
         orb.setOnTouchListener(object : View.OnTouchListener {
@@ -187,7 +219,7 @@ class WakeWordService : Service() {
             orbView = orb
             orbParams = params
             orbAnimator = ValueAnimator.ofFloat(0f, 4f).apply {
-                duration = 4200
+                duration = if (orbState == STATE_THINKING) 1100 else 2400
                 repeatCount = ValueAnimator.INFINITE
                 interpolator = LinearInterpolator()
                 addUpdateListener { value -> (orbView as? View)?.apply { tag = value.animatedValue; invalidate() } }
@@ -313,6 +345,12 @@ class WakeWordService : Service() {
         const val ACTION_START = "com.example.jarvis.action.START_WAKE_WORD"
         const val ACTION_STOP = "com.example.jarvis.action.STOP_WAKE_WORD"
         const val ACTION_SHOW_ORB = "com.example.jarvis.action.SHOW_FLOATING_ORB"
+        const val ACTION_SET_STATE = "com.example.jarvis.action.SET_ORB_STATE"
+        const val EXTRA_ORB_STATE = "orb_state"
+        const val STATE_IDLE = "idle"
+        const val STATE_LISTENING = "listening"
+        const val STATE_THINKING = "thinking"
+        const val STATE_SPEAKING = "speaking"
         private const val LOW_BATTERY_LIMIT = 20
         private const val SERVICE_NOTIFICATION_ID = 4101
         private const val WAKE_NOTIFICATION_ID = 4102
