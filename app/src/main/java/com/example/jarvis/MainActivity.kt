@@ -29,11 +29,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import java.util.Locale
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONArray
+import org.json.JSONObject
 
 private val Navy = Color(0xFF050B16)
 private val Panel = Color(0xFF0B1A2B)
 private val Cyan = Color(0xFF45D7FF)
 private val Muted = Color(0xFF9AB4C9)
+private const val JARVIS_API_URL = "https://jarvis-android-sigma.vercel.app/api/chat"
 
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
@@ -64,6 +69,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             var language by remember { mutableStateOf("en-IN") }
             var input by remember { mutableStateOf("") }
             var status by remember { mutableStateOf("SYSTEM STANDBY") }
+            var isLoading by remember { mutableStateOf(false) }
             var messages by remember {
                 mutableStateOf(listOf("JARVIS" to "Systems online, Sir. I am your starter assistant."))
             }
@@ -122,13 +128,24 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             Button(onClick = {
                                 if (input.isNotBlank()) {
                                     val command = input.trim()
-                                    val reply = demoReply(command, language)
-                                    messages = messages + ("YOU" to command) + ("JARVIS" to reply)
+                                    val updatedMessages = messages + ("YOU" to command)
+                                    messages = updatedMessages
                                     input = ""
-                                    status = "RESPONSE READY"
-                                    speak(reply, language)
+                                    status = "CONNECTING TO AI..."
+                                    isLoading = true
+                                    askJarvis(updatedMessages.takeLast(12)) { result ->
+                                        isLoading = false
+                                        result.onSuccess { reply ->
+                                            messages = messages + ("JARVIS" to reply)
+                                            status = "AI RESPONSE READY"
+                                            speak(reply, language)
+                                        }.onFailure { error ->
+                                            messages = messages + ("JARVIS" to ("Sorry, Sir. " + (error.message ?: "Connection failed.")))
+                                            status = "CONNECTION ERROR"
+                                        }
+                                    }
                                 }
-                            }, modifier = Modifier.weight(1f)) { Text("SEND") }
+                            }, enabled = !isLoading, modifier = Modifier.weight(1f)) { Text(if (isLoading) "THINKING..." else "SEND") }
                             Button(onClick = {
                                 status = "LISTENING..."
                                 if (ContextCompat.checkSelfPermission(
@@ -138,7 +155,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             }, modifier = Modifier.weight(1f)) { Text("🎙 SPEAK") }
                         }
                         Spacer(Modifier.height(16.dp))
-                        Text("STARTER BUILD • CLOUD AI NOT YET CONNECTED",
+                        Text(if (isLoading) "JARVIS AI • PROCESSING" else "JARVIS AI • SECURE CLOUD CONNECTION",
                             color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
                     }
                 }
@@ -146,6 +163,41 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun askJarvis(conversation: List<Pair<String, String>>, callback: (Result<String>) -> Unit) {
+        Thread {
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL(JARVIS_API_URL).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 20000
+                    readTimeout = 45000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Accept", "application/json")
+                }
+                val history = JSONArray()
+                conversation.forEach { item ->
+                    val role = if (item.first == "YOU") "user" else "assistant"
+                    history.put(JSONObject().put("role", role).put("content", item.second))
+                }
+                val body = JSONObject().put("messages", history).toString()
+                connection.outputStream.use { output -> output.write(body.toByteArray(Charsets.UTF_8)) }
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val responseText = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val response = JSONObject(responseText)
+                if (code !in 200..299) throw IllegalStateException(response.optString("error", "HTTP " + code))
+                val reply = response.optString("reply", "").trim()
+                if (reply.isBlank()) throw IllegalStateException("The AI returned an empty reply.")
+                runOnUiThread { callback(Result.success(reply)) }
+            } catch (error: Exception) {
+                val message = error.message ?: "Could not reach the JARVIS server."
+                runOnUiThread { callback(Result.failure(IllegalStateException(message))) }
+            } finally {
+                connection?.disconnect()
+            }
+        }.start()
+    }
     private fun launchSpeech() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
