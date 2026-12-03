@@ -207,6 +207,19 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 modifier = Modifier.weight(1f)
                             ) { Text("STOP LISTENING", fontSize = 10.sp) }
                         }
+                        OutlinedButton(
+                            onClick = {
+                                val recent = NotificationReaderService.getRecentNotifications(this@MainActivity)
+                                if (recent.isEmpty()) {
+                                    Toast.makeText(this@MainActivity, "No notifications received yet.", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    val summary = recent.take(5).joinToString(". ")
+                                    messages = messages + ("JARVIS" to summary)
+                                    speak(summary, language)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("READ RECENT NOTIFICATIONS") }
                         Spacer(Modifier.height(16.dp))
                         Text(if (isLoading) "JARVIS AI • PROCESSING" else "JARVIS AI • SECURE CLOUD CONNECTION",
                             color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
