@@ -169,6 +169,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val result = tts?.setLanguage(Locale.forLanguageTag(tag))
         if (result == TextToSpeech.LANG_MISSING_DATA ||
             result == TextToSpeech.LANG_NOT_SUPPORTED) tts?.setLanguage(Locale.US)
+
+        // Cinematic JARVIS-style tuning: slightly deeper pitch and measured delivery.
+        // The final voice character still depends on the speech engine installed on the phone.
+        tts?.setPitch(0.82f)
+        tts?.setSpeechRate(0.90f)
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis-reply")
     }
 
