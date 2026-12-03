@@ -1,5 +1,6 @@
 package com.example.jarvis
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.service.voice.VoiceInteractionSession
@@ -11,12 +12,12 @@ class JarvisVoiceInteractionSessionService : VoiceInteractionSessionService() {
     }
 }
 
-class JarvisVoiceInteractionSession(context: android.content.Context) :
-    VoiceInteractionSession(context) {
+class JarvisVoiceInteractionSession(private val appContext: Context) :
+    VoiceInteractionSession(appContext) {
 
     override fun onShow(args: Bundle?, showFlags: Int) {
         super.onShow(args, showFlags)
-        val launchIntent = Intent(context, MainActivity::class.java).apply {
+        val launchIntent = Intent(appContext, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
         startAssistantActivity(launchIntent)
