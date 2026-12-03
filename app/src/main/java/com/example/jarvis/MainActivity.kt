@@ -209,6 +209,30 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         }
                         OutlinedButton(
                             onClick = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                                    !android.provider.Settings.canDrawOverlays(this@MainActivity)
+                                ) {
+                                    val overlayIntent = Intent(
+                                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                        android.net.Uri.parse("package:$packageName")
+                                    )
+                                    startActivity(overlayIntent)
+                                    Toast.makeText(this@MainActivity, "Allow JARVIS to display over other apps, then return and tap this button again.", Toast.LENGTH_LONG).show()
+                                } else {
+                                    val showOrbIntent = Intent(this@MainActivity, WakeWordService::class.java)
+                                        .setAction(WakeWordService.ACTION_SHOW_ORB)
+                                    try {
+                                        ContextCompat.startForegroundService(this@MainActivity, showOrbIntent)
+                                        Toast.makeText(this@MainActivity, "Floating JARVIS orb enabled.", Toast.LENGTH_SHORT).show()
+                                    } catch (_: Exception) {
+                                        Toast.makeText(this@MainActivity, "Open JARVIS and enable Hey JARVIS first.", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("ENABLE FLOATING JARVIS") }
+                        OutlinedButton(
+                            onClick = {
                                 val recent = NotificationReaderService.getRecentNotifications(this@MainActivity)
                                 if (recent.isEmpty()) {
                                     Toast.makeText(this@MainActivity, "No notifications received yet.", Toast.LENGTH_SHORT).show()
