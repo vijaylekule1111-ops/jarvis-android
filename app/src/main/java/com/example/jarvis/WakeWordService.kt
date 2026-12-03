@@ -20,6 +20,7 @@ class WakeWordService : Service() {
     private var detector: OpenWakeWord? = null
     private var isListening = false
     private var batteryPercent = 100
+    private var foregroundStarted = false
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -30,8 +31,8 @@ class WakeWordService : Service() {
                 batteryPercent = (level * 100) / scale
                 if (batteryPercent <= LOW_BATTERY_LIMIT) {
                     stopDetection()
-                    updateServiceNotification("Paused: battery is at $batteryPercent%")
-                } else {
+                    if (foregroundStarted) updateServiceNotification("Paused: battery is at $batteryPercent%")
+                } else if (foregroundStarted) {
                     startDetectionIfAllowed()
                 }
             }
@@ -51,6 +52,7 @@ class WakeWordService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             stopDetection()
+            foregroundStarted = false
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
@@ -67,6 +69,7 @@ class WakeWordService : Service() {
             startForeground(SERVICE_NOTIFICATION_ID, notification)
         }
 
+        foregroundStarted = true
         if (batteryPercent <= LOW_BATTERY_LIMIT) {
             updateServiceNotification("Paused: battery is at $batteryPercent%")
         } else {
