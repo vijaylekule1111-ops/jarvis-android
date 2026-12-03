@@ -54,6 +54,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 val text = result.data
                     ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
                     ?.firstOrNull()
+                setOrbState(WakeWordService.STATE_IDLE)
                 if (!text.isNullOrBlank()) onVoiceResult?.invoke(text)
             }
         }
@@ -98,6 +99,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         } catch (_: Exception) {
             Toast.makeText(this, "Could not start background listening. Open JARVIS and try again.", Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun setOrbState(state: String) {
+        try {
+            startService(Intent(this, WakeWordService::class.java)
+                .setAction(WakeWordService.ACTION_SET_STATE)
+                .putExtra(WakeWordService.EXTRA_ORB_STATE, state))
+        } catch (_: Exception) { }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -172,6 +181,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     input = ""
                                     status = "CONNECTING TO AI..."
                                     isLoading = true
+                                    setOrbState(WakeWordService.STATE_THINKING)
                                     askJarvis(updatedMessages.takeLast(12)) { result ->
                                         isLoading = false
                                         result.onSuccess { reply ->
@@ -181,12 +191,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                         }.onFailure { error ->
                                             messages = messages + ("JARVIS" to ("Sorry, Sir. " + (error.message ?: "Connection failed.")))
                                             status = "CONNECTION ERROR"
+                                            setOrbState(WakeWordService.STATE_IDLE)
                                         }
                                     }
                                 }
                             }, enabled = !isLoading, modifier = Modifier.weight(1f)) { Text(if (isLoading) "THINKING..." else "SEND") }
                             Button(onClick = {
                                 status = "LISTENING..."
+                                setOrbState(WakeWordService.STATE_LISTENING)
                                 if (ContextCompat.checkSelfPermission(
                                         this@MainActivity, Manifest.permission.RECORD_AUDIO
                                     ) == PackageManager.PERMISSION_GRANTED) launchSpeech()
@@ -308,7 +320,21 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun speak(text: String, tag: String) {
-        if (!ttsReady) return
+        if (!ttsReady) { setOrbState(WakeWordService.STATE_IDLE); return }
+        setOrbState(WakeWordService.STATE_SPEAKING)
+        tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) { }
+            override fun onDone(utteranceId: String?) {
+                runOnUiThread { setOrbState(WakeWordService.STATE_IDLE) }
+            }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {
+                runOnUiThread { setOrbState(WakeWordService.STATE_IDLE) }
+            }
+            override fun onError(utteranceId: String?, errorCode: Int) {
+                runOnUiThread { setOrbState(WakeWordService.STATE_IDLE) }
+            }
+        })
         val result = tts?.setLanguage(Locale.forLanguageTag(tag))
         if (result == TextToSpeech.LANG_MISSING_DATA ||
             result == TextToSpeech.LANG_NOT_SUPPORTED) tts?.setLanguage(Locale.US)
