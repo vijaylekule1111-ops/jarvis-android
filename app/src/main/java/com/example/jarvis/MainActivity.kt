@@ -167,23 +167,23 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         Thread {
             var connection: HttpURLConnection? = null
             try {
-                connection = (URL(JARVIS_API_URL).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = 20000
-                    readTimeout = 45000
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                    setRequestProperty("Accept", "application/json")
-                }
+                val conn = URL(JARVIS_API_URL).openConnection() as HttpURLConnection
+                connection = conn
+                conn.requestMethod = "POST"
+                conn.connectTimeout = 20000
+                conn.readTimeout = 45000
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                conn.setRequestProperty("Accept", "application/json")
                 val history = JSONArray()
                 conversation.forEach { item ->
                     val role = if (item.first == "YOU") "user" else "assistant"
                     history.put(JSONObject().put("role", role).put("content", item.second))
                 }
                 val body = JSONObject().put("messages", history).toString()
-                connection.outputStream.use { output -> output.write(body.toByteArray(Charsets.UTF_8)) }
-                val code = connection.responseCode
-                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                conn.outputStream.use { output -> output.write(body.toByteArray(Charsets.UTF_8)) }
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
                 val responseText = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                 val response = JSONObject(responseText)
                 if (code !in 200..299) throw IllegalStateException(response.optString("error", "HTTP " + code))
@@ -198,6 +198,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
         }.start()
     }
+
     private fun launchSpeech() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
