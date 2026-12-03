@@ -1,6 +1,7 @@
 package com.example.jarvis
 
 import android.Manifest
+import android.app.role.RoleManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -244,6 +245,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("ENABLE FLOATING JARVIS") }
                         OutlinedButton(
+                            onClick = { requestDefaultAssistant() },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("SET JARVIS AS DEFAULT ASSISTANT") }
+                        OutlinedButton(
                             onClick = {
                                 val recent = NotificationReaderService.getRecentNotifications(this@MainActivity)
                                 if (recent.isEmpty()) {
@@ -262,6 +267,19 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     }
                 }
             }
+        }
+    }
+
+    private fun requestDefaultAssistant() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val roleManager = getSystemService(RoleManager::class.java)
+            if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_ASSISTANT)) {
+                startActivity(roleManager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT))
+            } else {
+                Toast.makeText(this, "This Android version does not offer the assistant role.", Toast.LENGTH_LONG).show()
+            }
+        } else {
+            Toast.makeText(this, "Default assistant selection requires Android 10 or later.", Toast.LENGTH_LONG).show()
         }
     }
 
