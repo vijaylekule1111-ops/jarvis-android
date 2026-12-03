@@ -67,9 +67,14 @@ export default async function handler(req, res) {
 
     const data = await upstream.json();
     if (!upstream.ok) {
-      console.error("OpenAI API error:", upstream.status, data?.error?.message || "Unknown error");
+      const apiError = data?.error || {};
+      const safeMessage = String(apiError.message || "Unknown OpenAI API error").slice(0, 280);
+      const errorCode = String(apiError.code || apiError.type || "api_error").slice(0, 80);
+      const requestId = upstream.headers.get("x-request-id") || undefined;
+      console.error("OpenAI API error:", upstream.status, errorCode, safeMessage, requestId || "");
       return res.status(upstream.status === 429 ? 429 : 502).json({
-        error: "The AI service could not complete the request. Check API billing, model access, and usage limits."
+        error: "OpenAI API error (" + upstream.status + ", " + errorCode + "): " + safeMessage,
+        request_id: requestId
       });
     }
 
