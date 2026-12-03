@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.Build
+import android.widget.Toast
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
@@ -60,6 +62,43 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) launchSpeech()
         }
+
+    private val wakePermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+            val micGranted = grants[Manifest.permission.RECORD_AUDIO]
+                ?: (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+            val notificationsGranted = Build.VERSION.SDK_INT < 33 ||
+                (grants[Manifest.permission.POST_NOTIFICATIONS]
+                    ?: (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED))
+            if (micGranted && notificationsGranted) {
+                startWakeWordService()
+            } else {
+                Toast.makeText(this, "Microphone and notification permissions are needed for Hey JARVIS.", Toast.LENGTH_LONG).show()
+            }
+        }
+
+    private fun requestWakeWordPermissions() {
+        val permissions = mutableListOf(Manifest.permission.RECORD_AUDIO)
+        if (Build.VERSION.SDK_INT >= 33) {
+            permissions.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        val missing = permissions.filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isEmpty()) startWakeWordService()
+        else wakePermissionLauncher.launch(missing.toTypedArray())
+    }
+
+    private fun startWakeWordService() {
+        val serviceIntent = Intent(this, WakeWordService::class.java)
+            .setAction(WakeWordService.ACTION_START)
+        try {
+            ContextCompat.startForegroundService(this, serviceIntent)
+            Toast.makeText(this, "Hey JARVIS background listening is starting.", Toast.LENGTH_SHORT).show()
+        } catch (_: Exception) {
+            Toast.makeText(this, "Could not start background listening. Open JARVIS and try again.", Toast.LENGTH_LONG).show()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -153,6 +192,20 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     ) == PackageManager.PERMISSION_GRANTED) launchSpeech()
                                 else micPermission.launch(Manifest.permission.RECORD_AUDIO)
                             }, modifier = Modifier.weight(1f)) { Text("🎙 SPEAK") }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { requestWakeWordPermissions() },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("ENABLE HEY JARVIS", fontSize = 10.sp) }
+                            OutlinedButton(
+                                onClick = {
+                                    stopService(Intent(this@MainActivity, WakeWordService::class.java))
+                                    status = "WAKE WORD LISTENER STOPPED"
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("STOP LISTENING", fontSize = 10.sp) }
                         }
                         Spacer(Modifier.height(16.dp))
                         Text(if (isLoading) "JARVIS AI • PROCESSING" else "JARVIS AI • SECURE CLOUD CONNECTION",
