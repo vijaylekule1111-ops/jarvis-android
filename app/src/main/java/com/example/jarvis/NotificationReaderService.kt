@@ -63,5 +63,30 @@ class NotificationReaderService : NotificationListenerService() {
         private const val LOCK = "jarvis_notification_lock"
         private const val PREFS_NAME = "jarvis_private_notification_store"
         private const val KEY_ITEMS = "recent_notifications"
+
+        fun getRecentNotifications(context: android.content.Context): List<String> {
+            val raw = context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .getString(KEY_ITEMS, "[]") ?: "[]"
+            return try {
+                val items = JSONArray(raw)
+                (0 until items.length()).mapNotNull { index ->
+                    val item = items.optJSONObject(index) ?: return@mapNotNull null
+                    val packageName = item.optString("app")
+                    val appName = try {
+                        val info = context.packageManager.getApplicationInfo(packageName, 0)
+                        context.packageManager.getApplicationLabel(info).toString()
+                    } catch (_: Exception) {
+                        packageName
+                    }
+                    val title = item.optString("title")
+                    val text = item.optString("text")
+                    val detail = listOf(title, text).filter { it.isNotBlank() }
+                        .distinct().joinToString(": ")
+                    if (detail.isBlank()) null else "$appName: $detail"
+                }
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
     }
 }
