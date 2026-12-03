@@ -225,8 +225,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
         // Cinematic JARVIS-style tuning: slightly deeper pitch and measured delivery.
         // The final voice character still depends on the speech engine installed on the phone.
-        tts?.setPitch(0.82f)
-        tts?.setSpeechRate(0.90f)
+        tts?.setPitch(0.78f)
+        tts?.setSpeechRate(0.88f)
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis-reply")
     }
 
