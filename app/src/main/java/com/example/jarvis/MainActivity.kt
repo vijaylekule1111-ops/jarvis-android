@@ -1,0 +1,227 @@
+package com.example.jarvis
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import java.util.Locale
+
+private val Navy = Color(0xFF050B16)
+private val Panel = Color(0xFF0B1A2B)
+private val Cyan = Color(0xFF45D7FF)
+private val Muted = Color(0xFF9AB4C9)
+
+class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var languageTag = "en-IN"
+    private var onVoiceResult: ((String) -> Unit)? = null
+
+    private val speechLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == RESULT_OK) {
+                val text = result.data
+                    ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                    ?.firstOrNull()
+                if (!text.isNullOrBlank()) onVoiceResult?.invoke(text)
+            }
+        }
+
+    private val micPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) launchSpeech()
+        }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        tts = TextToSpeech(this, this)
+
+        setContent {
+            var language by remember { mutableStateOf("en-IN") }
+            var input by remember { mutableStateOf("") }
+            var status by remember { mutableStateOf("SYSTEM STANDBY") }
+            var messages by remember {
+                mutableStateOf(listOf("JARVIS" to "Systems online, Sir. I am your starter assistant."))
+            }
+            languageTag = language
+            onVoiceResult = { input = it; status = "VOICE INPUT RECEIVED" }
+
+            MaterialTheme(colorScheme = darkColorScheme(
+                primary = Cyan, background = Navy, surface = Panel,
+                onBackground = Color.White, onSurface = Color.White
+            )) {
+                Surface(Modifier.fillMaxSize(), color = Navy) {
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Spacer(Modifier.height(14.dp))
+                        Text("J.A.R.V.I.S.", color = Cyan, fontSize = 28.sp,
+                            fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
+                        Text("PERSONAL AI INTERFACE", color = Muted, fontSize = 10.sp,
+                            letterSpacing = 3.sp)
+                        Spacer(Modifier.height(24.dp))
+                        Reactor()
+                        Text("GOOD EVENING, SIR", color = Color.White, fontSize = 17.sp)
+                        Spacer(Modifier.height(5.dp))
+                        Text(status, color = Cyan, fontSize = 11.sp, letterSpacing = 2.sp)
+                        Spacer(Modifier.height(20.dp))
+                        Text("VOICE LANGUAGE", color = Muted, fontSize = 11.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            LanguageChip("English", "en-IN", language) { language = it }
+                            LanguageChip("हिन्दी", "hi-IN", language) { language = it }
+                            LanguageChip("मराठी", "mr-IN", language) { language = it }
+                        }
+                        Spacer(Modifier.height(18.dp))
+                        Card(Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = Panel),
+                            shape = RoundedCornerShape(16.dp)) {
+                            Column(Modifier.padding(14.dp)) {
+                                messages.takeLast(6).forEach { (who, text) ->
+                                    Text(who, color = Cyan, fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold)
+                                    Text(text, color = Color.White, fontSize = 14.sp,
+                                        modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedTextField(
+                            value = input, onValueChange = { input = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = { Text("Type a command, Sir…", color = Muted) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send)
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = {
+                                if (input.isNotBlank()) {
+                                    val command = input.trim()
+                                    val reply = demoReply(command, language)
+                                    messages = messages + ("YOU" to command) + ("JARVIS" to reply)
+                                    input = ""
+                                    status = "RESPONSE READY"
+                                    speak(reply, language)
+                                }
+                            }, modifier = Modifier.weight(1f)) { Text("SEND") }
+                            Button(onClick = {
+                                status = "LISTENING..."
+                                if (ContextCompat.checkSelfPermission(
+                                        this@MainActivity, Manifest.permission.RECORD_AUDIO
+                                    ) == PackageManager.PERMISSION_GRANTED) launchSpeech()
+                                else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                            }, modifier = Modifier.weight(1f)) { Text("🎙 SPEAK") }
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        Text("STARTER BUILD • CLOUD AI NOT YET CONNECTED",
+                            color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun launchSpeech() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, languageTag)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to JARVIS")
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
+        try { speechLauncher.launch(intent) }
+        catch (_: Exception) {
+            onVoiceResult?.invoke("Speech recognition is unavailable on this device.")
+        }
+    }
+
+    override fun onInit(result: Int) {
+        ttsReady = result == TextToSpeech.SUCCESS
+    }
+
+    private fun speak(text: String, tag: String) {
+        if (!ttsReady) return
+        val result = tts?.setLanguage(Locale.forLanguageTag(tag))
+        if (result == TextToSpeech.LANG_MISSING_DATA ||
+            result == TextToSpeech.LANG_NOT_SUPPORTED) tts?.setLanguage(Locale.US)
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis-reply")
+    }
+
+    override fun onDestroy() {
+        onVoiceResult = null
+        tts?.stop()
+        tts?.shutdown()
+        super.onDestroy()
+    }
+}
+
+@Composable
+private fun LanguageChip(label: String, tag: String, selected: String, onSelect: (String) -> Unit) {
+    FilterChip(selected = selected == tag, onClick = { onSelect(tag) },
+        label = { Text(label, fontSize = 12.sp) })
+}
+
+@Composable
+private fun Reactor() {
+    Box(Modifier.size(210.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val c = center
+            listOf(94f, 79f, 64f, 48f).forEachIndexed { i, radius ->
+                drawCircle(Cyan.copy(alpha = 0.28f + i * 0.13f), radius, c,
+                    style = Stroke(if (i == 1) 3.dp.toPx() else 1.5.dp.toPx()))
+            }
+            drawArc(Cyan, -35f, 95f, false,
+                topLeft = Offset(c.x - 94f, c.y - 94f),
+                size = androidx.compose.ui.geometry.Size(188f, 188f),
+                style = Stroke(4.dp.toPx(), cap = StrokeCap.Round))
+            drawCircle(Cyan.copy(alpha = 0.18f), 36f, c)
+            drawCircle(Cyan, 7f, c)
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("J", color = Color.White, fontSize = 54.sp, fontWeight = FontWeight.Light)
+            Text("CORE", color = Cyan, fontSize = 9.sp, letterSpacing = 3.sp)
+        }
+    }
+}
+
+private fun demoReply(command: String, language: String): String {
+    val lower = command.lowercase(Locale.ROOT)
+    return when {
+        lower.contains("hello") || lower.contains("नमस्कार") ->
+            when (language) {
+                "mr-IN" -> "नमस्कार सर. मी तयार आहे."
+                "hi-IN" -> "नमस्ते सर। मैं तैयार हूँ।"
+                else -> "Hello, Sir. I am ready."
+            }
+        else -> when (language) {
+            "mr-IN" -> "सर, तुमचा आदेश मिळाला. पूर्ण AI जोडणी पुढील आवृत्तीत येईल."
+            "hi-IN" -> "सर, आपका आदेश मिल गया। पूर्ण AI कनेक्शन अगले संस्करण में आएगा।"
+            else -> "Command received, Sir. Full AI connectivity will arrive in the next version."
+        }
+    }
+}
