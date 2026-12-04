@@ -384,9 +384,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         catch (_: Exception) { "I could not send that command to ULTRON, Sir." }
     }
     private fun sendUltronBroadcast(command: String) {
-        val message = Intent("com.example.ultron.CONTROL").setPackage("com.example.ultron")
-            .putExtra("com.example.ultron.EXTRA_COMMAND", command)
-        sendBroadcast(message, "com.example.ultron.permission.CONTROL")
+        // Launch ULTRON directly from the foreground JARVIS activity.
+        // Android may block an Activity launch initiated inside a background BroadcastReceiver.
+        val launch = packageManager.getLaunchIntentForPackage("com.example.ultron")
+            ?: throw IllegalStateException("ULTRON is not installed")
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if (command != "__ACTIVATE__") {
+            launch.putExtra(EXTRA_VOICE_COMMAND, command)
+        }
+        startActivity(launch)
     }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent); setIntent(intent)
