@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <permission android:name="com.example.ultron.permission.CONTROL" android:protectionLevel="signature" />
+    <application>
+        <receiver android:name=".UltronCommandReceiver" android:enabled="true" android:exported="true" android:permission="com.example.ultron.permission.CONTROL">
+            <intent-filter><action android:name="com.example.ultron.CONTROL" /></intent-filter>
+        </receiver>
+    </application>
+</manifest>
