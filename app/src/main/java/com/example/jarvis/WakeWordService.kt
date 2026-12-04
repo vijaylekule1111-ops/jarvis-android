@@ -243,6 +243,7 @@ class WakeWordService : Service() {
     private fun startDetectionIfAllowed() {
         if (isListening || batteryPercent <= LOW_BATTERY_LIMIT) return
         try {
+            updateServiceNotification("Loading Hey JARVIS wake-word model…")
             if (detector == null) {
                 detector = OpenWakeWord.Builder(this)
                     .setModel(OpenWakeWord.BuiltInModel.HEY_JARVIS)
@@ -250,6 +251,7 @@ class WakeWordService : Service() {
                     .setDebounceMs(3000L)
                     .build()
             }
+            updateServiceNotification("Model loaded. Starting microphone detector…")
             detector?.start { score ->
                 android.util.Log.d("JARVIS_WAKE", "Hey JARVIS confidence: $score")
                 showWakeDetectedNotification(score)
