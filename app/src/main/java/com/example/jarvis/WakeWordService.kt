@@ -300,6 +300,12 @@ class WakeWordService : Service() {
             detector?.setScoreListener { score -> lastWakeScore = score }
             detector?.start { score ->
                 android.util.Log.d("JARVIS_WAKE", "Hey JARVIS confidence: $score")
+                // Route the wake event through Android's currently selected assistant.
+                // The assistant service calls showSession(), then the session opens the HUD.
+                sendBroadcast(
+                    Intent(JarvisVoiceInteractionService.ACTION_SHOW_JARVIS_HUD)
+                        .setPackage(packageName)
+                )
                 showWakeDetectedNotification(score)
             }
             isListening = true
