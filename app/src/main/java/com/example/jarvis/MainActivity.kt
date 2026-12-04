@@ -567,9 +567,16 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     override fun onInit(result: Int) {
         ttsReady = result == TextToSpeech.SUCCESS
         if (ttsReady) {
-            // Play a short original cinematic startup cue, then welcome the user.
+            // Play the original startup music first, then speak the welcome message.
             playStartupBgm()
-            speak("Welcome to JARVIS AI Assistant. Systems are online. How may I assist you?", languageTag)
+            Thread {
+                try { Thread.sleep(4900L) } catch (_: InterruptedException) { }
+                runOnUiThread {
+                    if (!isFinishing && ttsReady) {
+                        speak("Welcome to JARVIS AI Assistant. Systems are online. How may I assist you?", languageTag)
+                    }
+                }
+            }.start()
         }
     }
 
@@ -595,7 +602,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
             val melody = chime(0.35, 440.0) + chime(0.92, 554.37) +
                 chime(1.58, 659.25) + chime(2.38, 880.0)
-            val value = ((pad + melody) * fadeIn * fadeOut * 0.16)
+            val value = ((pad + melody) * fadeIn * fadeOut * 0.48)
                 .coerceIn(-1.0, 1.0)
             pcm[i] = (value * Short.MAX_VALUE).toInt().toShort()
         }
@@ -605,7 +612,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             val track = AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
                         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                         .build()
                 )
@@ -620,6 +627,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 .setTransferMode(AudioTrack.MODE_STATIC)
                 .build()
             startupAudioTrack = track
+            if (track.state != AudioTrack.STATE_INITIALIZED) throw IllegalStateException("AudioTrack initialization failed")
+            track.setVolume(1.0f)
             track.write(pcm, 0, pcm.size)
             track.play()
             Thread {
