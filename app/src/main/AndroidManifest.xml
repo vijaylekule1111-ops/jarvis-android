@@ -8,6 +8,12 @@
         <package android:name="com.instagram.android" />
         <package android:name="com.snapchat.android" />
         <package android:name="com.khatabook" />
+        <package android:name="com.google.android.calculator" />
+        <package android:name="com.miui.calculator" />
+        <package android:name="com.sec.android.app.popupcalculator" />
+        <package android:name="com.coloros.calculator" />
+        <package android:name="com.vivo.calculator" />
+        <package android:name="com.oneplus.calculator" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.APP_CALCULATOR" />
