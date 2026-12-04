@@ -3,6 +3,8 @@ package com.example.jarvis
 import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.speech.tts.TextToSpeech
+import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -11,8 +13,27 @@ import org.json.JSONObject
  * when the user explicitly asks. Notification text is not sent to the AI server here.
  */
 class NotificationReaderService : NotificationListenerService() {
+    private var callAnnouncer: TextToSpeech? = null
+    private var ttsReady = false
+    private var lastCallAnnouncementAt = 0L
+
+    override fun onCreate() {
+        super.onCreate()
+        callAnnouncer = TextToSpeech(this) { status ->
+            ttsReady = status == TextToSpeech.SUCCESS
+            if (ttsReady) callAnnouncer?.language = Locale.forLanguageTag("en-IN")
+        }
+    }
+
+    override fun onDestroy() {
+        callAnnouncer?.stop()
+        callAnnouncer?.shutdown()
+        callAnnouncer = null
+        super.onDestroy()
+    }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        announceIncomingCall(sbn)
         if (sbn.packageName == packageName) return
 
         val extras = sbn.notification.extras ?: return
@@ -52,6 +73,33 @@ class NotificationReaderService : NotificationListenerService() {
             }
 
             prefs.edit().putString(KEY_ITEMS, updated.toString()).apply()
+        }
+    }
+
+    private fun announceIncomingCall(sbn: StatusBarNotification) {
+        val notification = sbn.notification
+        if (notification.category != Notification.CATEGORY_CALL) return
+
+        val extras = notification.extras ?: return
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+        val combined = "$title $text".lowercase(Locale.ROOT)
+        if (combined.contains("missed call") || combined.contains("ongoing call")) return
+
+        val now = System.currentTimeMillis()
+        if (now - lastCallAnnouncementAt < 20000L) return
+        lastCallAnnouncementAt = now
+
+        val caller = title.takeIf {
+            it.isNotBlank() && !it.equals("incoming call", ignoreCase = true)
+        }
+        val announcement = if (caller != null) {
+            "Sir, incoming call from $caller."
+        } else {
+            "Sir, you have an incoming call."
+        }
+        if (ttsReady) {
+            callAnnouncer?.speak(announcement, TextToSpeech.QUEUE_FLUSH, null, "jarvis-incoming-call")
         }
     }
 
