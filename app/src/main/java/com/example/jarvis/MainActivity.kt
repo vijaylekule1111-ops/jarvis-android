@@ -3,6 +3,8 @@ package com.example.jarvis
 import android.Manifest
 import android.app.role.RoleManager
 import android.content.Intent
+import android.net.Uri
+import android.provider.MediaStore
 import android.content.pm.PackageManager
 import android.provider.ContactsContract
 import android.os.Bundle
@@ -139,6 +141,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             fun submitCommand(rawCommand: String) {
                 val command = rawCommand.trim()
                 if (command.isBlank() || isLoading) return
+
+                val deviceReply = handleCameraCommand(command)
+                if (deviceReply != null) {
+                    messages = messages + ("YOU" to command) + ("JARVIS" to deviceReply)
+                    input = ""
+                    status = "CAMERA ACTION"
+                    speak(deviceReply, language)
+                    return
+                }
 
                 if (handleContactCommand(command) { reply ->
                     messages = messages + ("YOU" to command) + ("JARVIS" to reply)
@@ -332,13 +343,22 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 true
             } catch (_: Exception) { onReply("I could not open Contacts."); true }
         }
+        val callMatch = Regex("^call(?: contact)? (.+)$", RegexOption.IGNORE_CASE).find(text)
+        val whatsappMatch = Regex("^send whatsapp message to (.+?) saying (.+)$", RegexOption.IGNORE_CASE).find(text)
         val action = when {
             lower.startsWith("edit contact ") -> "edit"
             lower.startsWith("delete contact ") -> "delete"
+            callMatch != null -> "call"
+            whatsappMatch != null -> "whatsapp"
             lower.startsWith("find contact ") || lower.startsWith("search contact ") || lower.startsWith("show contact ") || lower.startsWith("get contact ") -> "find"
             else -> return false
         }
-        val name = text.substringAfter("contact ").trim()
+        val name = when (action) {
+            "call" -> callMatch!!.groupValues[1].trim()
+            "whatsapp" -> whatsappMatch!!.groupValues[1].trim()
+            else -> text.substringAfter("contact ").trim()
+        }
+        val whatsappMessage = whatsappMatch?.groupValues?.get(2)?.trim().orEmpty()
         val perform = {
             try {
                 val cols = arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.LOOKUP_KEY, ContactsContract.Contacts.DISPLAY_NAME)
@@ -355,7 +375,19 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             val pc = contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER), ContactsContract.CommonDataKinds.Phone.CONTACT_ID + " = ?", arrayOf(id), null)
                             val nums = mutableListOf<String>()
                             pc?.use { cur -> while (cur.moveToNext()) nums.add(cur.getString(0)) }
-                            onReply(if (nums.isEmpty()) "No phone number is saved for " + display + "." else display + "'s number is " + nums.distinct().joinToString(", ") + ".")
+                            val phone = nums.firstOrNull()
+                            when (action) {
+                                "call" -> if (phone.isNullOrBlank()) onReply("No phone number is saved for " + display + ".") else {
+                                    startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + phone)))
+                                    onReply("Opening the dialer for " + display + ". Review the number and tap Call.")
+                                }
+                                "whatsapp" -> if (phone.isNullOrBlank()) onReply("No phone number is saved for " + display + ".") else {
+                                    val digits = phone.filter { it.isDigit() }
+                                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + digits + "?text=" + Uri.encode(whatsappMessage))))
+                                    onReply("Opening WhatsApp with your message to " + display + ". Review it and tap Send.")
+                                }
+                                else -> onReply(if (nums.isEmpty()) "No phone number is saved for " + display + "." else display + "'s number is " + nums.distinct().joinToString(", ") + ".")
+                            }
                         }
                     }
                 }
@@ -366,6 +398,27 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         else { pendingContactsPermissionAction = perform; contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS) }
         return true
     }
+    private fun handleCameraCommand(command: String): String? {
+        val lower = command.trim().lowercase(Locale.ROOT)
+        val action = when {
+            lower in listOf("open camera", "launch camera", "start camera", "jarvis open camera") -> MediaStore.ACTION_IMAGE_CAPTURE
+            lower in listOf("take photo", "take a photo", "capture photo", "click photo", "take picture", "take a picture") -> MediaStore.ACTION_IMAGE_CAPTURE
+            lower in listOf("record video", "start video", "record a video", "capture video") -> MediaStore.ACTION_VIDEO_CAPTURE
+            else -> return null
+        }
+        return try {
+            val intent = Intent(action)
+            if (intent.resolveActivity(packageManager) == null) "No compatible camera app is available, Sir."
+            else {
+                startActivity(intent)
+                if (action == MediaStore.ACTION_VIDEO_CAPTURE) "Opening the camera for video. Start and stop recording in the camera app."
+                else "Opening the camera. Take the photo in the camera app."
+            }
+        } catch (_: Exception) {
+            "Android could not open the camera, Sir."
+        }
+    }
+
     private fun openAppCommand(command: String): String? {
         val match = Regex("^(?:(?:hey\\s+)?jarvis[, ]+)?(?:please\\s+)?(?:open|launch|start)\\s+(.+)$", RegexOption.IGNORE_CASE)
             .find(command.trim()) ?: return null
