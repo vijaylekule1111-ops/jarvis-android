@@ -246,12 +246,13 @@ class WakeWordService : Service() {
             if (detector == null) {
                 detector = OpenWakeWord.Builder(this)
                     .setModel(OpenWakeWord.BuiltInModel.HEY_JARVIS)
-                    .setThreshold(0.35f)
+                    .setThreshold(0.20f)
                     .setDebounceMs(3000L)
                     .build()
             }
-            detector?.start {
-                showWakeDetectedNotification()
+            detector?.start { score ->
+                android.util.Log.d("JARVIS_WAKE", "Hey JARVIS confidence: $score")
+                showWakeDetectedNotification(score)
             }
             isListening = true
             updateServiceNotification("Listening for “Hey JARVIS” • Battery $batteryPercent%")
@@ -266,7 +267,7 @@ class WakeWordService : Service() {
         isListening = false
     }
 
-    private fun showWakeDetectedNotification() {
+    private fun showWakeDetectedNotification(score: Float) {
         val openIntent = PendingIntent.getActivity(
             this,
             2,
@@ -278,7 +279,7 @@ class WakeWordService : Service() {
         val notification = Notification.Builder(this, ALERT_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("JARVIS is awake")
-            .setContentText("Tap to open the full-screen holographic interface.")
+            .setContentText("Wake phrase detected (confidence %.2f). Tap to open JARVIS.".format(java.util.Locale.US, score))
             .setContentIntent(openIntent)
             .setAutoCancel(true)
             .setPriority(Notification.PRIORITY_HIGH)
