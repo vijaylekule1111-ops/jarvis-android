@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.role.RoleManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.provider.ContactsContract
 import android.os.Bundle
 import android.os.Build
 import android.widget.Toast
@@ -52,6 +53,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var ttsReady = false
     private var languageTag = "en-IN"
     private var onVoiceResult: ((String) -> Unit)? = null
+    private var pendingContactsPermissionAction: (() -> Unit)? = null
+
+    private val contactsPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) pendingContactsPermissionAction?.invoke()
+        else Toast.makeText(this, "JARVIS needs Contacts permission to search contacts.", Toast.LENGTH_LONG).show()
+        pendingContactsPermissionAction = null
+    }
 
     private val speechLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -131,6 +139,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             fun submitCommand(rawCommand: String) {
                 val command = rawCommand.trim()
                 if (command.isBlank() || isLoading) return
+
+                if (handleContactCommand(command) { reply ->
+                    messages = messages + ("YOU" to command) + ("JARVIS" to reply)
+                    status = "CONTACT ACTION"
+                    speak(reply, language)
+                }) {
+                    input = ""
+                    return
+                }
 
                 val appReply = openAppCommand(command)
                 if (appReply != null) {
@@ -304,6 +321,51 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun handleContactCommand(command: String, onReply: (String) -> Unit): Boolean {
+        val text = command.trim()
+        val lower = text.lowercase(Locale.ROOT)
+        if (lower.startsWith("add contact ") || lower.startsWith("create contact ")) {
+            val name = text.substringAfter("contact ").trim()
+            return try {
+                startActivity(Intent(Intent.ACTION_INSERT, ContactsContract.Contacts.CONTENT_URI).putExtra(ContactsContract.Intents.Insert.NAME, name))
+                onReply("Opening the Contacts form to add " + name + ". Save it there when ready.")
+                true
+            } catch (_: Exception) { onReply("I could not open Contacts."); true }
+        }
+        val action = when {
+            lower.startsWith("edit contact ") -> "edit"
+            lower.startsWith("delete contact ") -> "delete"
+            lower.startsWith("find contact ") || lower.startsWith("search contact ") || lower.startsWith("show contact ") || lower.startsWith("get contact ") -> "find"
+            else -> return false
+        }
+        val name = text.substringAfter("contact ").trim()
+        val perform = {
+            try {
+                val cols = arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.LOOKUP_KEY, ContactsContract.Contacts.DISPLAY_NAME)
+                val c = contentResolver.query(ContactsContract.Contacts.CONTENT_URI, cols, ContactsContract.Contacts.DISPLAY_NAME + " LIKE ?", arrayOf("%" + name + "%"), ContactsContract.Contacts.DISPLAY_NAME + " ASC")
+                var id: String? = null; var key: String? = null; var display: String? = null
+                c?.use { if (it.moveToFirst()) { id = it.getString(0); key = it.getString(1); display = it.getString(2) } }
+                if (id == null || key == null) onReply("I could not find a contact named " + name + ".")
+                else {
+                    val uri = ContactsContract.Contacts.getLookupUri(id!!.toLong(), key!!)
+                    when (action) {
+                        "edit" -> { startActivity(Intent(Intent.ACTION_EDIT).setData(uri)); onReply("Opening " + display + " for editing.") }
+                        "delete" -> { startActivity(Intent(Intent.ACTION_DELETE).setData(uri)); onReply("Review the deletion screen for " + display + " and confirm there.") }
+                        else -> {
+                            val pc = contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER), ContactsContract.CommonDataKinds.Phone.CONTACT_ID + " = ?", arrayOf(id), null)
+                            val nums = mutableListOf<String>()
+                            pc?.use { cur -> while (cur.moveToNext()) nums.add(cur.getString(0)) }
+                            onReply(if (nums.isEmpty()) "No phone number is saved for " + display + "." else display + "'s number is " + nums.distinct().joinToString(", ") + ".")
+                        }
+                    }
+                }
+            } catch (_: SecurityException) { onReply("Contacts permission was not granted.") }
+            catch (_: Exception) { onReply("Sorry, I could not complete that contact action.") }
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) perform()
+        else { pendingContactsPermissionAction = perform; contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS) }
+        return true
+    }
     private fun openAppCommand(command: String): String? {
         val match = Regex("^(?:(?:hey\\s+)?jarvis[, ]+)?(?:please\\s+)?(?:open|launch|start)\\s+(.+)$", RegexOption.IGNORE_CASE)
             .find(command.trim()) ?: return null
