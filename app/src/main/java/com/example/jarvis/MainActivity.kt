@@ -2,6 +2,8 @@ package com.example.jarvis
 
 import android.Manifest
 import android.app.role.RoleManager
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.provider.MediaStore
@@ -141,6 +143,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             fun submitCommand(rawCommand: String) {
                 val command = rawCommand.trim()
                 if (command.isBlank() || isLoading) return
+
+                val lockReply = handleDeviceLockCommand(command)
+                if (lockReply != null) {
+                    messages = messages + ("YOU" to command) + ("JARVIS" to lockReply)
+                    input = ""
+                    status = "DEVICE SECURITY ACTION"
+                    speak(lockReply, language)
+                    return
+                }
 
                 val deviceReply = handleCameraCommand(command)
                 if (deviceReply != null) {
@@ -329,6 +340,30 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     }
                 }
             }
+        }
+    }
+
+    private fun handleDeviceLockCommand(command: String): String? {
+        val normalized = command.trim().lowercase(Locale.ROOT)
+        if (normalized !in listOf("lock phone", "lock my phone", "lock the phone", "lock device", "lock my device")) return null
+
+        val policyManager = getSystemService(DEVICE_POLICY_SERVICE) as DevicePolicyManager
+        val adminComponent = ComponentName(this, JarvisDeviceAdminReceiver::class.java)
+        return try {
+            if (policyManager.isAdminActive(adminComponent)) {
+                policyManager.lockNow()
+                "Locking your phone now, Sir."
+            } else {
+                val request = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                    putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
+                    putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                        "Allow JARVIS to lock the screen when you give the lock phone command.")
+                }
+                startActivity(request)
+                "Please enable JARVIS device administrator on the screen. Then say lock phone again."
+            }
+        } catch (_: Exception) {
+            "I could not open the phone lock permission screen, Sir."
         }
     }
 
