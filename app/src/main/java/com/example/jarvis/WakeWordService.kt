@@ -33,6 +33,7 @@ class WakeWordService : Service() {
     private var detector: OpenWakeWord? = null
     private var isListening = false
     private var batteryPercent = 100
+    @Volatile private var lastWakeScore = Float.NaN
     private var foregroundStarted = false
     private var orbView: View? = null
     private var orbAnimator: ValueAnimator? = null
@@ -69,7 +70,8 @@ class WakeWordService : Service() {
                 samplesField.isAccessible = true
                 val samples = samplesField.getLong(detector)
                 android.util.Log.d("JARVIS_WAKE", "Pipeline diagnostic: worker=" + worker.state + ", samples=" + samples + ", predictions=" + predictions)
-                updateServiceNotification("Mic active • audio frames: $samples • AI predictions: $predictions • Battery $batteryPercent%")
+                val confidence = if (lastWakeScore.isNaN()) "waiting" else "%.3f".format(java.util.Locale.US, lastWakeScore)
+                updateServiceNotification("Mic active • score: $confidence • predictions: $predictions • Battery $batteryPercent%")
             } catch (error: Exception) {
                 android.util.Log.e("JARVIS_WAKE", "Wake engine diagnostic check failed", error)
                 updateServiceNotification("Wake engine diagnostic error: ${error.javaClass.simpleName}")
@@ -294,6 +296,8 @@ class WakeWordService : Service() {
                     .build()
             }
             updateServiceNotification("Model loaded. Starting microphone detector…")
+            lastWakeScore = Float.NaN
+            detector?.setScoreListener { score -> lastWakeScore = score }
             detector?.start { score ->
                 android.util.Log.d("JARVIS_WAKE", "Hey JARVIS confidence: $score")
                 showWakeDetectedNotification(score)
