@@ -246,7 +246,8 @@ class WakeWordService : Service() {
             if (detector == null) {
                 detector = OpenWakeWord.Builder(this)
                     .setModel(OpenWakeWord.BuiltInModel.HEY_JARVIS)
-                    .setThreshold(0.5f)
+                    .setThreshold(0.35f)
+                    .setDebounceMs(3000L)
                     .build()
             }
             detector?.start {
