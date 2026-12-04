@@ -28,6 +28,6 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.foundation:foundation")
-    implementation("com.github.msnilsen:openwakeword-android:0.1.0")
+    implementation("com.github.vijaylekule1111-ops:openwakeword-android:5fe0124273c1e3f1ca65a6d200df084a525a346e")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
