@@ -12,6 +12,12 @@ import android.provider.ContactsContract
 import android.os.Bundle
 import android.os.Build
 import android.widget.Toast
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
+import kotlin.math.PI
+import kotlin.math.exp
+import kotlin.math.sin
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
@@ -55,6 +61,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private var startupAudioTrack: AudioTrack? = null
     private var languageTag = "en-IN"
     private var onVoiceResult: ((String) -> Unit)? = null
     private var pendingContactsPermissionAction: (() -> Unit)? = null
@@ -560,8 +567,75 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     override fun onInit(result: Int) {
         ttsReady = result == TextToSpeech.SUCCESS
         if (ttsReady) {
-            // Speak once when Android finishes initializing the speech engine.
-            speak("I am online, Boss. All systems are operational. At your service.", languageTag)
+            // Play a short original cinematic startup cue, then welcome the user.
+            playStartupBgm()
+            speak("Welcome to JARVIS AI Assistant. Systems are online. How may I assist you?", languageTag)
+        }
+    }
+
+    private fun playStartupBgm() {
+        // Original synthesized sci-fi startup cue; no movie soundtrack is used.
+        val sampleRate = 22050
+        val durationSeconds = 4.6
+        val sampleCount = (sampleRate * durationSeconds).toInt()
+        val pcm = ShortArray(sampleCount)
+        for (i in 0 until sampleCount) {
+            val t = i.toDouble() / sampleRate
+            val fadeIn = minOf(1.0, t / 0.30)
+            val fadeOut = minOf(1.0, (durationSeconds - t) / 1.15)
+            val pad = sin(2.0 * PI * 110.0 * t) * 0.42 +
+                sin(2.0 * PI * 164.81 * t) * 0.28 +
+                sin(2.0 * PI * 220.0 * t) * 0.20 +
+                sin(2.0 * PI * 329.63 * t) * 0.10
+            fun chime(start: Double, frequency: Double): Double {
+                val elapsed = t - start
+                if (elapsed < 0.0) return 0.0
+                return sin(2.0 * PI * frequency * elapsed) *
+                    exp(-elapsed * 2.8) * 0.24
+            }
+            val melody = chime(0.35, 440.0) + chime(0.92, 554.37) +
+                chime(1.58, 659.25) + chime(2.38, 880.0)
+            val value = ((pad + melody) * fadeIn * fadeOut * 0.16)
+                .coerceIn(-1.0, 1.0)
+            pcm[i] = (value * Short.MAX_VALUE).toInt().toShort()
+        }
+
+        try {
+            startupAudioTrack?.release()
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(sampleRate)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build()
+                )
+                .setBufferSizeInBytes(pcm.size * 2)
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .build()
+            startupAudioTrack = track
+            track.write(pcm, 0, pcm.size)
+            track.play()
+            Thread {
+                try { Thread.sleep((durationSeconds * 1000).toLong() + 250L) }
+                catch (_: InterruptedException) { }
+                runOnUiThread {
+                    if (startupAudioTrack === track) {
+                        try { track.stop() } catch (_: Exception) { }
+                        track.release()
+                        startupAudioTrack = null
+                    }
+                }
+            }.start()
+        } catch (_: Exception) {
+            startupAudioTrack?.release()
+            startupAudioTrack = null
         }
     }
 
@@ -596,6 +670,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         onVoiceResult = null
         tts?.stop()
         tts?.shutdown()
+        startupAudioTrack?.let { track ->
+            try { track.stop() } catch (_: Exception) { }
+            track.release()
+        }
+        startupAudioTrack = null
         super.onDestroy()
     }
 }
