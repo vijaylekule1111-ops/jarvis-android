@@ -291,15 +291,17 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun openAppCommand(command: String): String? {
-        val match = Regex("^(?:please\\s+)?(?:open|launch|start)\\s+(.+)$", RegexOption.IGNORE_CASE)
+        val match = Regex("^(?:(?:hey\\s+)?jarvis[, ]+)?(?:please\\s+)?(?:open|launch|start)\\s+(.+)$", RegexOption.IGNORE_CASE)
             .find(command.trim()) ?: return null
         val requested = match.groupValues[1].trim().lowercase(Locale.ROOT)
-            .removeSuffix(" app").trim()
+            .removeSuffix(" application").removeSuffix(" app").trim()
 
         val target = when (requested) {
             "youtube", "you tube" -> "com.google.android.youtube" to "YouTube"
             "whatsapp", "whats app" -> "com.whatsapp" to "WhatsApp"
             "whatsapp business" -> "com.whatsapp.w4b" to "WhatsApp Business"
+            "messenger", "facebook messenger" -> "com.facebook.orca" to "Messenger"
+            "instagram", "insta" -> "com.instagram.android" to "Instagram"
             else -> return null
         }
 
