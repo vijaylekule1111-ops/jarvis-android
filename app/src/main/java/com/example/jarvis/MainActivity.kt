@@ -128,6 +128,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 val command = rawCommand.trim()
                 if (command.isBlank() || isLoading) return
 
+                val appReply = openAppCommand(command)
+                if (appReply != null) {
+                    messages = messages + ("YOU" to command) + ("JARVIS" to appReply)
+                    input = ""
+                    status = "ANDROID APP ACTION"
+                    speak(appReply, language)
+                    return
+                }
+
                 val updatedMessages = messages + ("YOU" to command)
                 messages = updatedMessages
                 input = ""
@@ -278,6 +287,33 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     }
                 }
             }
+        }
+    }
+
+    private fun openAppCommand(command: String): String? {
+        val match = Regex("^(?:please\\s+)?(?:open|launch|start)\\s+(.+)$", RegexOption.IGNORE_CASE)
+            .find(command.trim()) ?: return null
+        val requested = match.groupValues[1].trim().lowercase(Locale.ROOT)
+            .removeSuffix(" app").trim()
+
+        val target = when (requested) {
+            "youtube", "you tube" -> "com.google.android.youtube" to "YouTube"
+            "whatsapp", "whats app" -> "com.whatsapp" to "WhatsApp"
+            "whatsapp business" -> "com.whatsapp.w4b" to "WhatsApp Business"
+            else -> return null
+        }
+
+        val launchIntent = packageManager.getLaunchIntentForPackage(target.first)
+        if (launchIntent == null) {
+            val message = "${target.second} is not installed or cannot be opened, Sir."
+            return message
+        }
+        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            startActivity(launchIntent)
+            "Opening ${target.second}, Sir."
+        } catch (_: Exception) {
+            "Sorry, Sir. Android could not open ${target.second}."
         }
     }
 
