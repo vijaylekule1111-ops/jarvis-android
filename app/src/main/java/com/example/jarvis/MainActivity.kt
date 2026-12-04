@@ -771,9 +771,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         if (result == TextToSpeech.LANG_MISSING_DATA ||
             result == TextToSpeech.LANG_NOT_SUPPORTED) tts?.setLanguage(Locale.US)
 
-        // Dark, Ultron-inspired delivery. Actual timbre depends on the installed Android TTS voice.
-        tts?.setPitch(0.55f)
-        tts?.setSpeechRate(0.78f)
+        // ULTRON uses a much lower, slower delivery for a monstrous effect.
+        // JARVIS keeps its existing voice settings. Timbre still depends on the installed Android TTS engine.
+        if (BuildConfig.FLAVOR == "ultron") {
+            tts?.setPitch(0.32f)
+            tts?.setSpeechRate(0.66f)
+        } else {
+            tts?.setPitch(0.55f)
+            tts?.setSpeechRate(0.78f)
+        }
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis-reply")
     }
 
