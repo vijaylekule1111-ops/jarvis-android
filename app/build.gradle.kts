@@ -6,6 +6,19 @@ plugins {
 android {
     namespace = "com.example.jarvis"
     compileSdk = 35
+    flavorDimensions += "assistant"
+    productFlavors {
+        create("jarvis") {
+            dimension = "assistant"
+            applicationId = "com.example.jarvis"
+            resValue("string", "app_name", "JARVIS AI")
+        }
+        create("ultron") {
+            dimension = "assistant"
+            applicationId = "com.example.ultron"
+            resValue("string", "app_name", "ULTRON")
+        }
+    }
     defaultConfig {
         applicationId = "com.example.jarvis"
         minSdk = 26
