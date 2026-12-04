@@ -123,7 +123,37 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 mutableStateOf(listOf("JARVIS" to "Systems online, Sir. I am your starter assistant."))
             }
             languageTag = language
-            onVoiceResult = { input = it; status = "VOICE INPUT RECEIVED" }
+
+            fun submitCommand(rawCommand: String) {
+                val command = rawCommand.trim()
+                if (command.isBlank() || isLoading) return
+
+                val updatedMessages = messages + ("YOU" to command)
+                messages = updatedMessages
+                input = ""
+                status = "CONNECTING TO AI..."
+                isLoading = true
+                setOrbState(WakeWordService.STATE_THINKING)
+
+                askJarvis(updatedMessages.takeLast(12)) { result ->
+                    isLoading = false
+                    result.onSuccess { reply ->
+                        messages = messages + ("JARVIS" to reply)
+                        status = "AI RESPONSE READY"
+                        speak(reply, language)
+                    }.onFailure { error ->
+                        messages = messages + ("JARVIS" to ("Sorry, Sir. " + (error.message ?: "Connection failed.")))
+                        status = "CONNECTION ERROR"
+                        setOrbState(WakeWordService.STATE_IDLE)
+                    }
+                }
+            }
+
+            onVoiceResult = { recognized ->
+                input = recognized
+                status = "VOICE COMMAND RECEIVED • SENDING TO AI"
+                submitCommand(recognized)
+            }
 
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Cyan, background = Navy, surface = Panel,
@@ -174,29 +204,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         )
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = {
-                                if (input.isNotBlank()) {
-                                    val command = input.trim()
-                                    val updatedMessages = messages + ("YOU" to command)
-                                    messages = updatedMessages
-                                    input = ""
-                                    status = "CONNECTING TO AI..."
-                                    isLoading = true
-                                    setOrbState(WakeWordService.STATE_THINKING)
-                                    askJarvis(updatedMessages.takeLast(12)) { result ->
-                                        isLoading = false
-                                        result.onSuccess { reply ->
-                                            messages = messages + ("JARVIS" to reply)
-                                            status = "AI RESPONSE READY"
-                                            speak(reply, language)
-                                        }.onFailure { error ->
-                                            messages = messages + ("JARVIS" to ("Sorry, Sir. " + (error.message ?: "Connection failed.")))
-                                            status = "CONNECTION ERROR"
-                                            setOrbState(WakeWordService.STATE_IDLE)
-                                        }
-                                    }
-                                }
-                            }, enabled = !isLoading, modifier = Modifier.weight(1f)) { Text(if (isLoading) "THINKING..." else "SEND") }
+                            Button(onClick = { submitCommand(input) },
+                                enabled = !isLoading,
+                                modifier = Modifier.weight(1f)
+                            ) { Text(if (isLoading) "THINKING..." else "SEND") }
                             Button(onClick = {
                                 status = "LISTENING..."
                                 setOrbState(WakeWordService.STATE_LISTENING)
