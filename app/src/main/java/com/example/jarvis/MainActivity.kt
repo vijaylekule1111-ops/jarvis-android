@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -44,6 +45,9 @@ private val Muted = Color(0xFF9AB4C9)
 private const val JARVIS_API_URL = "https://jarvis-android-sigma.vercel.app/api/chat"
 
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
+    companion object {
+        const val EXTRA_VOICE_COMMAND = "com.example.jarvis.EXTRA_VOICE_COMMAND"
+    }
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var languageTag = "en-IN"
@@ -162,6 +166,16 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 input = recognized
                 status = "VOICE COMMAND RECEIVED • SENDING TO AI"
                 submitCommand(recognized)
+            }
+
+            val incomingVoiceCommand = remember {
+                intent.getStringExtra(EXTRA_VOICE_COMMAND)
+            }
+            LaunchedEffect(incomingVoiceCommand) {
+                if (!incomingVoiceCommand.isNullOrBlank()) {
+                    submitCommand(incomingVoiceCommand)
+                    intent.removeExtra(EXTRA_VOICE_COMMAND)
+                }
             }
 
             MaterialTheme(colorScheme = darkColorScheme(
