@@ -676,7 +676,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 try { Thread.sleep(4900L) } catch (_: InterruptedException) { }
                 runOnUiThread {
                     if (!isFinishing && ttsReady) {
-                        speak("Welcome back. I am JARVIS. Systems are online. I am always watching... and always listening.", languageTag)
+                        speak(if (BuildConfig.FLAVOR == "ultron") "Welcome back. I am ULTRON. Systems are online. Your commands will be executed." else "Welcome back. I am JARVIS. Systems are online. I am always watching... and always listening.", languageTag)
                     }
                 }
             }.start()
