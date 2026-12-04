@@ -382,8 +382,19 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     onReply("Opening the dialer for " + display + ". Review the number and tap Call.")
                                 }
                                 "whatsapp" -> if (phone.isNullOrBlank()) onReply("No phone number is saved for " + display + ".") else {
-                                    val digits = phone.filter { it.isDigit() }
-                                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + digits + "?text=" + Uri.encode(whatsappMessage))))
+                                    val rawDigits = phone.filter { it.isDigit() }
+                                    val whatsappNumber = when {
+                                        rawDigits.length == 10 -> "91" + rawDigits
+                                        rawDigits.length == 11 && rawDigits.startsWith("0") -> "91" + rawDigits.drop(1)
+                                        else -> rawDigits
+                                    }
+                                    val chatUri = Uri.parse("https://wa.me/" + whatsappNumber + "?text=" + Uri.encode(whatsappMessage))
+                                    val whatsappIntent = Intent(Intent.ACTION_VIEW, chatUri).setPackage("com.whatsapp")
+                                    try {
+                                        startActivity(whatsappIntent)
+                                    } catch (_: Exception) {
+                                        startActivity(Intent(Intent.ACTION_VIEW, chatUri))
+                                    }
                                     onReply("Opening WhatsApp with your message to " + display + ". Review it and tap Send.")
                                 }
                                 else -> onReply(if (nums.isEmpty()) "No phone number is saved for " + display + "." else display + "'s number is " + nums.distinct().joinToString(", ") + ".")
