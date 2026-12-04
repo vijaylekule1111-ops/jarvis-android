@@ -1,4 +1,4 @@
-name: Build JARVIS APK
+name: Build JARVIS and ULTRON APK
 
 on:
   workflow_dispatch:
@@ -27,10 +27,16 @@ jobs:
         with:
           gradle-version: "8.9"
       - name: Build debug APK
-        run: gradle --no-daemon :app:assembleDebug
-      - name: Upload APK artifact
+        run: gradle --no-daemon :app:assembleJarvisDebug :app:assembleUltronDebug
+      - name: Upload JARVIS APK
         uses: actions/upload-artifact@v4
         with:
           name: JARVIS-debug-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/jarvis/debug/*.apk
+          if-no-files-found: error
+      - name: Upload ULTRON APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ULTRON-debug-APK
+          path: app/build/outputs/apk/ultron/debug/*.apk
           if-no-files-found: error
