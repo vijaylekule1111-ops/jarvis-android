@@ -573,7 +573,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 try { Thread.sleep(4900L) } catch (_: InterruptedException) { }
                 runOnUiThread {
                     if (!isFinishing && ttsReady) {
-                        speak("Welcome to JARVIS AI Assistant. Systems are online. How may I assist you?", languageTag)
+                        speak("Welcome back. I am JARVIS. Systems are online. I am always watching... and always listening.", languageTag)
                     }
                 }
             }.start()
@@ -668,10 +668,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         if (result == TextToSpeech.LANG_MISSING_DATA ||
             result == TextToSpeech.LANG_NOT_SUPPORTED) tts?.setLanguage(Locale.US)
 
-        // Cinematic JARVIS-style tuning: slightly deeper pitch and measured delivery.
-        // The final voice character still depends on the speech engine installed on the phone.
-        tts?.setPitch(0.78f)
-        tts?.setSpeechRate(0.88f)
+        // Dark, Ultron-inspired delivery. Actual timbre depends on the installed Android TTS voice.
+        tts?.setPitch(0.55f)
+        tts?.setSpeechRate(0.78f)
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis-reply")
     }
 
