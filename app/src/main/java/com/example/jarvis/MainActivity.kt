@@ -478,12 +478,30 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val requested = match.groupValues[1].trim().lowercase(Locale.ROOT)
             .removeSuffix(" application").removeSuffix(" app").trim()
 
+        if (requested in listOf("calculator", "calculate", "calc")) {
+            val calculatorIntent = Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_APP_CALCULATOR)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            return try {
+                if (calculatorIntent.resolveActivity(packageManager) == null) {
+                    "I could not find a calculator app on this phone, Sir."
+                } else {
+                    startActivity(calculatorIntent)
+                    "Opening Calculator, Sir."
+                }
+            } catch (_: Exception) {
+                "Sorry, Sir. Android could not open Calculator."
+            }
+        }
+
         val target = when (requested) {
             "youtube", "you tube" -> "com.google.android.youtube" to "YouTube"
             "whatsapp", "whats app" -> "com.whatsapp" to "WhatsApp"
             "whatsapp business" -> "com.whatsapp.w4b" to "WhatsApp Business"
             "messenger", "facebook messenger" -> "com.facebook.orca" to "Messenger"
             "instagram", "insta" -> "com.instagram.android" to "Instagram"
+            "snapchat", "snap chat", "snap" -> "com.snapchat.android" to "Snapchat"
+            "khatabook", "khata book", "khata" -> "com.khatabook" to "Khatabook"
             else -> return null
         }
 
