@@ -256,8 +256,11 @@ class WakeWordService : Service() {
             }
             isListening = true
             updateServiceNotification("Listening for “Hey JARVIS” • Battery $batteryPercent%")
-        } catch (_: Exception) {
-            updateServiceNotification("Could not start microphone listening")
+        } catch (error: Exception) {
+            isListening = false
+            android.util.Log.e("JARVIS_WAKE", "Wake-word detector failed to start", error)
+            val detail = error.message?.take(90) ?: error.javaClass.simpleName
+            updateServiceNotification("Wake detector error: ${error.javaClass.simpleName}: $detail")
         }
     }
 
