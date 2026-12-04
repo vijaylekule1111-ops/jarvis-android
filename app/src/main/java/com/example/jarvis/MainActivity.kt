@@ -482,41 +482,75 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             val calculatorIntent = Intent(Intent.ACTION_MAIN)
                 .addCategory(Intent.CATEGORY_APP_CALCULATOR)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            return try {
-                if (calculatorIntent.resolveActivity(packageManager) == null) {
-                    "I could not find a calculator app on this phone, Sir."
-                } else {
+            try {
+                if (calculatorIntent.resolveActivity(packageManager) != null) {
                     startActivity(calculatorIntent)
-                    "Opening Calculator, Sir."
+                    return "Opening Calculator, Sir."
                 }
+                val calculator = findLaunchableApp("calculator")
+                if (calculator != null) {
+                    startActivity(calculator)
+                    return "Opening Calculator, Sir."
+                }
+                return "I could not find a calculator app on this phone, Sir."
             } catch (_: Exception) {
-                "Sorry, Sir. Android could not open Calculator."
+                return "Sorry, Sir. Android could not open Calculator."
             }
         }
 
-        val target = when (requested) {
-            "youtube", "you tube" -> "com.google.android.youtube" to "YouTube"
-            "whatsapp", "whats app" -> "com.whatsapp" to "WhatsApp"
-            "whatsapp business" -> "com.whatsapp.w4b" to "WhatsApp Business"
-            "messenger", "facebook messenger" -> "com.facebook.orca" to "Messenger"
-            "instagram", "insta" -> "com.instagram.android" to "Instagram"
-            "snapchat", "snap chat", "snap" -> "com.snapchat.android" to "Snapchat"
-            "khatabook", "khata book", "khata" -> "com.khatabook" to "Khatabook"
-            else -> return null
+        val aliases = mapOf(
+            "youtube" to "com.google.android.youtube", "you tube" to "com.google.android.youtube",
+            "whatsapp" to "com.whatsapp", "whats app" to "com.whatsapp",
+            "whatsapp business" to "com.whatsapp.w4b",
+            "messenger" to "com.facebook.orca", "facebook messenger" to "com.facebook.orca",
+            "instagram" to "com.instagram.android", "insta" to "com.instagram.android",
+            "snapchat" to "com.snapchat.android", "snap chat" to "com.snapchat.android", "snap" to "com.snapchat.android",
+            "khatabook" to "com.khatabook", "khata book" to "com.khatabook", "khata" to "com.khatabook"
+        )
+        val knownPackage = aliases[requested]
+        if (knownPackage != null) {
+            val knownIntent = packageManager.getLaunchIntentForPackage(knownPackage)
+            if (knownIntent != null) {
+                return try {
+                    knownIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(knownIntent)
+                    "Opening " + requested.replaceFirstChar { it.uppercase() } + ", Sir."
+                } catch (_: Exception) {
+                    "Sorry, Sir. Android could not open that app."
+                }
+            }
         }
 
-        val launchIntent = packageManager.getLaunchIntentForPackage(target.first)
-        if (launchIntent == null) {
-            val message = "${target.second} is not installed or cannot be opened, Sir."
-            return message
-        }
-        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val launchIntent = findLaunchableApp(requested)
+            ?: return "I could not find an app named " + requested + " on this phone, Sir."
         return try {
             startActivity(launchIntent)
-            "Opening ${target.second}, Sir."
+            "Opening " + requested.replaceFirstChar { it.uppercase() } + ", Sir."
         } catch (_: Exception) {
-            "Sorry, Sir. Android could not open ${target.second}."
+            "Sorry, Sir. Android could not open " + requested + "."
         }
+    }
+
+    private fun findLaunchableApp(requestedName: String): Intent? {
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val matches = packageManager.queryIntentActivities(launcherIntent, 0)
+        val apps = matches.mapNotNull { info ->
+            val label = info.loadLabel(packageManager)?.toString()?.trim().orEmpty()
+            if (label.isBlank()) null else Triple(label, info.activityInfo.packageName, info.activityInfo.name)
+        }
+        val normalized = requestedName.lowercase(Locale.ROOT)
+            .replace(Regex("[^a-z0-9]"), "")
+        val chosen = apps.firstOrNull {
+            it.first.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "") == normalized
+        } ?: apps.firstOrNull {
+            val label = it.first.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "")
+            label.startsWith(normalized) || normalized.startsWith(label)
+        } ?: apps.firstOrNull {
+            it.first.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "").contains(normalized)
+        } ?: return null
+        return Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            .setClassName(chosen.second, chosen.third)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
     private fun requestDefaultAssistant() {
