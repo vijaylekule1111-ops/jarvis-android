@@ -350,7 +350,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     val uri = ContactsContract.Contacts.getLookupUri(id!!.toLong(), key!!)
                     when (action) {
                         "edit" -> { startActivity(Intent(Intent.ACTION_EDIT).setData(uri)); onReply("Opening " + display + " for editing.") }
-                        "delete" -> { startActivity(Intent(Intent.ACTION_DELETE).setData(uri)); onReply("Review the deletion screen for " + display + " and confirm there.") }
+                        "delete" -> { val deleteUri = android.content.ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, id!!.toLong()); startActivity(Intent(Intent.ACTION_DELETE, deleteUri)); onReply("Review the deletion screen for " + display + " and confirm there.") }
                         else -> {
                             val pc = contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER), ContactsContract.CommonDataKinds.Phone.CONTACT_ID + " = ?", arrayOf(id), null)
                             val nums = mutableListOf<String>()
