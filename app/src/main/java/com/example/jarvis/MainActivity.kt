@@ -180,7 +180,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             letterSpacing = 3.sp)
                         Spacer(Modifier.height(24.dp))
                         Reactor()
-                        Text("GOOD EVENING, SIR", color = Color.White, fontSize = 17.sp)
+                        Text("I AM ONLINE, BOSS", color = Color.White, fontSize = 17.sp)
                         Spacer(Modifier.height(5.dp))
                         Text(status, color = Cyan, fontSize = 11.sp, letterSpacing = 2.sp)
                         Spacer(Modifier.height(20.dp))
@@ -384,6 +384,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     override fun onInit(result: Int) {
         ttsReady = result == TextToSpeech.SUCCESS
+        if (ttsReady) {
+            // Speak once when Android finishes initializing the speech engine.
+            speak("I am online, Boss. All systems are operational. At your service.", languageTag)
+        }
     }
 
     private fun speak(text: String, tag: String) {
