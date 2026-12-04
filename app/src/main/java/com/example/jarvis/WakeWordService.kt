@@ -13,6 +13,9 @@ import android.content.pm.ServiceInfo
 import android.os.BatteryManager
 import android.os.Build
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
+import android.media.AudioRecord
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.PixelFormat
@@ -36,6 +39,38 @@ class WakeWordService : Service() {
     private var windowManager: WindowManager? = null
     private var orbParams: WindowManager.LayoutParams? = null
     private var orbState = STATE_IDLE
+    private val diagnosticHandler = Handler(Looper.getMainLooper())
+    private val detectorWatchdog = object : Runnable {
+        override fun run() {
+            if (!isListening || detector == null) return
+            try {
+                val threadField = detector!!::class.java.getDeclaredField("processingThread")
+                threadField.isAccessible = true
+                val worker = threadField.get(detector) as? Thread
+                if (worker == null || !worker.isAlive) {
+                    isListening = false
+                    updateServiceNotification("Wake engine stopped: audio/model processing thread is not running")
+                    android.util.Log.e("JARVIS_WAKE", "Detector worker thread is not alive")
+                    return
+                }
+
+                val audioField = detector!!::class.java.getDeclaredField("audioRecord")
+                audioField.isAccessible = true
+                val recorder = audioField.get(detector) as? AudioRecord
+                if (recorder == null || recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                    updateServiceNotification("Wake engine error: microphone recorder is not recording")
+                    android.util.Log.e("JARVIS_WAKE", "Detector worker alive but AudioRecord is not recording")
+                    return
+                }
+                updateServiceNotification("Listening • microphone capture active • Battery $batteryPercent%")
+            } catch (error: Exception) {
+                android.util.Log.e("JARVIS_WAKE", "Wake engine diagnostic check failed", error)
+                updateServiceNotification("Wake engine diagnostic error: ${error.javaClass.simpleName}")
+                return
+            }
+            diagnosticHandler.postDelayed(this, 10000L)
+        }
+    }
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -257,7 +292,9 @@ class WakeWordService : Service() {
                 showWakeDetectedNotification(score)
             }
             isListening = true
-            updateServiceNotification("Listening for “Hey JARVIS” • Battery $batteryPercent%")
+            updateServiceNotification("Listening for “Hey JARVIS” • checking microphone capture…")
+            diagnosticHandler.removeCallbacks(detectorWatchdog)
+            diagnosticHandler.postDelayed(detectorWatchdog, 5000L)
         } catch (error: Exception) {
             isListening = false
             android.util.Log.e("JARVIS_WAKE", "Wake-word detector failed to start", error)
@@ -267,6 +304,7 @@ class WakeWordService : Service() {
     }
 
     private fun stopDetection() {
+        diagnosticHandler.removeCallbacks(detectorWatchdog)
         if (!isListening) return
         detector?.stop()
         isListening = false
