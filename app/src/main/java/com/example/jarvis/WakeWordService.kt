@@ -62,7 +62,14 @@ class WakeWordService : Service() {
                     android.util.Log.e("JARVIS_WAKE", "Detector worker alive but AudioRecord is not recording")
                     return
                 }
-                updateServiceNotification("Listening • microphone capture active • Battery $batteryPercent%")
+                val predictionField = detector!!::class.java.getDeclaredField("predictionCount")
+                predictionField.isAccessible = true
+                val predictions = predictionField.getInt(detector)
+                val samplesField = detector!!::class.java.getDeclaredField("rawTotalWritten")
+                samplesField.isAccessible = true
+                val samples = samplesField.getLong(detector)
+                android.util.Log.d("JARVIS_WAKE", "Pipeline diagnostic: worker=" + worker.state + ", samples=" + samples + ", predictions=" + predictions)
+                updateServiceNotification("Mic active • audio frames: $samples • AI predictions: $predictions • Battery $batteryPercent%")
             } catch (error: Exception) {
                 android.util.Log.e("JARVIS_WAKE", "Wake engine diagnostic check failed", error)
                 updateServiceNotification("Wake engine diagnostic error: ${error.javaClass.simpleName}")
