@@ -365,10 +365,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private fun handleUltronControlCommand(command: String): String? {
         if (BuildConfig.FLAVOR == "ultron") return null
         val text = command.trim()
-        val lower = text.lowercase(Locale.ROOT)
+        // Accept natural spoken forms such as "JARVIS, activate ULTRON".
+        val normalized = text.replace(Regex("^[\\s,]*(?:hey\\s+)?jarvis[\\s,:-]*", RegexOption.IGNORE_CASE), "").trim()
+        val lower = normalized.lowercase(Locale.ROOT)
         val prefs = getSharedPreferences("jarvis_ultron_control", MODE_PRIVATE)
         val active = prefs.getBoolean("active", false)
-        if (lower in listOf("activate ultron", "start ultron", "wake ultron", "launch ultron")) {
+        if (lower in listOf("activate ultron", "start ultron", "wake ultron", "launch ultron", "open ultron")) {
             return try { sendUltronBroadcast("__ACTIVATE__"); prefs.edit().putBoolean("active", true).apply(); "ULTRON activated. Awaiting your commands, Sir." }
             catch (_: Exception) { "I could not contact ULTRON. Please install the ULTRON app first." }
         }
