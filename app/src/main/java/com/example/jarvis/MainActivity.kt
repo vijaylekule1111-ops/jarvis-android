@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.role.RoleManager
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.MediaStore
@@ -59,6 +61,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     companion object {
         const val EXTRA_VOICE_COMMAND = "com.example.jarvis.EXTRA_VOICE_COMMAND"
     }
+    private var pendingExternalCommand by mutableStateOf<String?>(null)
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var startupAudioTrack: AudioTrack? = null
@@ -135,6 +138,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingExternalCommand = intent.getStringExtra(EXTRA_VOICE_COMMAND)
         tts = TextToSpeech(this, this)
 
         setContent {
@@ -150,6 +154,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             fun submitCommand(rawCommand: String) {
                 val command = rawCommand.trim()
                 if (command.isBlank() || isLoading) return
+
+                val ultronReply = handleUltronControlCommand(command)
+                if (ultronReply != null) {
+                    messages = messages + ("YOU" to command) + ("JARVIS" to ultronReply)
+                    input = ""
+                    status = "ULTRON CONTROL"
+                    speak(ultronReply, language)
+                    return
+                }
 
                 val lockReply = handleDeviceLockCommand(command)
                 if (lockReply != null) {
@@ -214,13 +227,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 submitCommand(recognized)
             }
 
-            val incomingVoiceCommand = remember {
-                intent.getStringExtra(EXTRA_VOICE_COMMAND)
-            }
+            val incomingVoiceCommand = pendingExternalCommand
             LaunchedEffect(incomingVoiceCommand) {
                 if (!incomingVoiceCommand.isNullOrBlank()) {
-                    submitCommand(incomingVoiceCommand)
-                    intent.removeExtra(EXTRA_VOICE_COMMAND)
+                    if (incomingVoiceCommand.equals("deactivate ultron", ignoreCase = true) && BuildConfig.FLAVOR == "ultron") finish()
+                    else submitCommand(incomingVoiceCommand)
+                    pendingExternalCommand = null
                 }
             }
 
@@ -350,6 +362,36 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun handleUltronControlCommand(command: String): String? {
+        if (BuildConfig.FLAVOR == "ultron") return null
+        val text = command.trim()
+        val lower = text.lowercase(Locale.ROOT)
+        val prefs = getSharedPreferences("jarvis_ultron_control", MODE_PRIVATE)
+        val active = prefs.getBoolean("active", false)
+        if (lower in listOf("activate ultron", "start ultron", "wake ultron", "launch ultron")) {
+            return try { sendUltronBroadcast("__ACTIVATE__"); prefs.edit().putBoolean("active", true).apply(); "ULTRON activated. Awaiting your commands, Sir." }
+            catch (_: Exception) { "I could not contact ULTRON. Please install the ULTRON app first." }
+        }
+        if (lower in listOf("deactivate ultron", "stop ultron", "shutdown ultron")) {
+            if (!active) return "ULTRON is already inactive, Sir."
+            return try { sendUltronBroadcast("deactivate ultron"); prefs.edit().putBoolean("active", false).apply(); "ULTRON deactivation command sent, Sir." }
+            catch (_: Exception) { "I could not contact ULTRON, Sir." }
+        }
+        val forwarded = Regex("^(?:jarvis[, ]+)?(?:tell|ask|command)\\s+ultron\\s+(?:to\\s+)?(.+)$", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.trim()
+            ?: Regex("^ultron[, ]+(.+)$", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.trim() ?: return null
+        if (!active) return "ULTRON is inactive. Say activate ULTRON first, Sir."
+        return try { sendUltronBroadcast(forwarded); "Command sent to ULTRON: $forwarded." }
+        catch (_: Exception) { "I could not send that command to ULTRON, Sir." }
+    }
+    private fun sendUltronBroadcast(command: String) {
+        val message = Intent("com.example.ultron.CONTROL").setPackage("com.example.ultron")
+            .putExtra("com.example.ultron.EXTRA_COMMAND", command)
+        sendBroadcast(message, "com.example.ultron.permission.CONTROL")
+    }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent); setIntent(intent)
+        pendingExternalCommand = intent.getStringExtra(EXTRA_VOICE_COMMAND)
+    }
     private fun handleDeviceLockCommand(command: String): String? {
         val normalized = command.trim().lowercase(Locale.ROOT)
         if (normalized !in listOf("lock phone", "lock my phone", "lock the phone", "lock device", "lock my device")) return null
