@@ -147,7 +147,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             var status by remember { mutableStateOf("SYSTEM STANDBY") }
             var isLoading by remember { mutableStateOf(false) }
             var messages by remember {
-                mutableStateOf(listOf("JARVIS" to "Systems online, Sir. I am your starter assistant."))
+                mutableStateOf(listOf((if (BuildConfig.FLAVOR == "ultron") "ULTRON" else "JARVIS") to (if (BuildConfig.FLAVOR == "ultron") "ULTRON systems online. Awaiting commands." else "Systems online, Sir. I am your starter assistant.")))
             }
             languageTag = language
 
@@ -246,17 +246,17 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Spacer(Modifier.height(14.dp))
-                        Text("J.A.R.V.I.S.", color = Cyan, fontSize = 28.sp,
+                        Text(if (BuildConfig.FLAVOR == "ultron") "U.L.T.R.O.N." else "J.A.R.V.I.S.", color = if (BuildConfig.FLAVOR == "ultron") Color(0xFFFF4545) else Cyan, fontSize = 28.sp,
                             fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
-                        Text("PERSONAL AI INTERFACE", color = Muted, fontSize = 10.sp,
+                        Text(if (BuildConfig.FLAVOR == "ultron") "AUTONOMOUS COMMAND INTERFACE" else "PERSONAL AI INTERFACE", color = Muted, fontSize = 10.sp,
                             letterSpacing = 3.sp)
                         Spacer(Modifier.height(24.dp))
                         Reactor()
-                        Text("I AM ONLINE, BOSS", color = Color.White, fontSize = 17.sp)
+                        Text(if (BuildConfig.FLAVOR == "ultron") "ULTRON IS ONLINE" else "I AM ONLINE, BOSS", color = Color.White, fontSize = 17.sp)
                         Spacer(Modifier.height(5.dp))
                         Text(status, color = Cyan, fontSize = 11.sp, letterSpacing = 2.sp)
                         Spacer(Modifier.height(20.dp))
-                        Text("VOICE LANGUAGE", color = Muted, fontSize = 11.sp)
+                        Text(if (BuildConfig.FLAVOR == "ultron") "COMMAND LANGUAGE" else "VOICE LANGUAGE", color = Muted, fontSize = 11.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             LanguageChip("English", "en-IN", language) { language = it }
                             LanguageChip("हिन्दी", "hi-IN", language) { language = it }
@@ -279,7 +279,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         OutlinedTextField(
                             value = input, onValueChange = { input = it },
                             modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text("Type a command, Sir…", color = Muted) },
+                            placeholder = { Text(if (BuildConfig.FLAVOR == "ultron") "Enter an ULTRON command…" else "Type a command, Sir…", color = Muted) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send)
                         )
@@ -288,7 +288,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             Button(onClick = { submitCommand(input) },
                                 enabled = !isLoading,
                                 modifier = Modifier.weight(1f)
-                            ) { Text(if (isLoading) "THINKING..." else "SEND") }
+                            ) { Text(if (isLoading) "PROCESSING..." else if (BuildConfig.FLAVOR == "ultron") "EXECUTE" else "SEND") }
                             Button(onClick = {
                                 status = "LISTENING..."
                                 setOrbState(WakeWordService.STATE_LISTENING)
@@ -296,9 +296,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                         this@MainActivity, Manifest.permission.RECORD_AUDIO
                                     ) == PackageManager.PERMISSION_GRANTED) launchSpeech()
                                 else micPermission.launch(Manifest.permission.RECORD_AUDIO)
-                            }, modifier = Modifier.weight(1f)) { Text("🎙 SPEAK") }
+                            }, modifier = Modifier.weight(1f)) { Text(if (BuildConfig.FLAVOR == "ultron") "🎙 COMMAND" else "🎙 SPEAK") }
                         }
                         Spacer(Modifier.height(12.dp))
+                        if (BuildConfig.FLAVOR != "ultron") {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(
                                 onClick = { requestWakeWordPermissions() },
@@ -336,6 +337,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("ENABLE FLOATING JARVIS") }
+                        }
                         OutlinedButton(
                             onClick = { requestDefaultAssistant() },
                             modifier = Modifier.fillMaxWidth()
@@ -354,8 +356,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("READ RECENT NOTIFICATIONS") }
                         Spacer(Modifier.height(16.dp))
-                        Text(if (isLoading) "JARVIS AI • PROCESSING" else "JARVIS AI • SECURE CLOUD CONNECTION",
-                            color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
+                        Text(if (BuildConfig.FLAVOR == "ultron") { if (isLoading) "ULTRON • PROCESSING" else "ULTRON • COMMAND SYSTEM" } else { if (isLoading) "JARVIS AI • PROCESSING" else "JARVIS AI • SECURE CLOUD CONNECTION" }, color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
                     }
                 }
             }
