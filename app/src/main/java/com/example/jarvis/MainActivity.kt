@@ -1009,7 +1009,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
         }
 
-        val activation = Regex("^(?:activate|start|wake|launch|open|call)\\s+(ultron|maya|bijli)$", RegexOption.IGNORE_CASE)
+        val activation = Regex("^(?:activate|start|wake|launch|open|call)\\s+(ultron|maya|bijli)(?:\\s+only)?$", RegexOption.IGNORE_CASE)
             .find(lower)?.groupValues?.get(1)
         if (activation != null) {
             return try {
@@ -1036,9 +1036,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val delegated = Regex("^(?:tell|ask|command)\\s+(ultron|maya|bijli)\\s+(?:to\\s+)?(.+)$", RegexOption.IGNORE_CASE)
             .find(normalized)
             ?: Regex("^(ultron|maya|bijli)[, ]+(.+)$", RegexOption.IGNORE_CASE).find(normalized)
+            ?: Regex("^send\\s+(?:a\\s+)?(?:test\\s+)?message\\s+to\\s+(ultron|maya|bijli)(?:\\s+using\\s+inter-app\\s+communication)?(?:\\s+(?:saying|that\\s+says)\\s+(.+))?[.!]?$", RegexOption.IGNORE_CASE).find(normalized)
             ?: return null
         val target = delegated.groupValues[1].lowercase(Locale.ROOT)
-        val forwarded = delegated.groupValues[2].trim()
+        val forwarded = delegated.groupValues[2].trim().ifBlank {
+            "JARVIS connection test: reply with your assistant name and confirm you received this message."
+        }
         if (forwarded.isBlank()) return null
         // Do not treat a missing local preference flag as proof that the assistant
         // is inactive: the user may have opened that assistant directly. Attempt
