@@ -71,11 +71,13 @@ private const val JARVIS_API_URL = "https://jarvis-android-sigma.vercel.app/api/
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     companion object {
         const val EXTRA_VOICE_COMMAND = "com.example.jarvis.EXTRA_VOICE_COMMAND"
+        const val EXTRA_REPLY_TO_PACKAGE = "com.example.jarvis.EXTRA_REPLY_TO_PACKAGE"
         const val EXTRA_TEAM_SCRIPT = "com.example.jarvis.EXTRA_TEAM_SCRIPT"
         const val EXTRA_TEAM_INDEX = "com.example.jarvis.EXTRA_TEAM_INDEX"
     }
     private var offlineQwen: OfflineQwenEngine? = null
     private var pendingExternalCommand by mutableStateOf<String?>(null)
+    private var pendingIncomingReplyTo: String? = null
     private var pendingTeamScript: String? = null
     private var pendingTeamIndex: Int = 0
     private var teamLanguageTag: String = "hi-IN"
@@ -156,6 +158,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pendingExternalCommand = intent.getStringExtra(EXTRA_VOICE_COMMAND)
+        pendingIncomingReplyTo = intent.getStringExtra(EXTRA_REPLY_TO_PACKAGE)
         pendingTeamScript = intent.getStringExtra(EXTRA_TEAM_SCRIPT)
         pendingTeamIndex = intent.getIntExtra(EXTRA_TEAM_INDEX, 0)
         tts = TextToSpeech(this, this)
@@ -226,6 +229,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             fun submitCommand(rawCommand: String) {
                 val command = rawCommand.trim()
                 if (command.isBlank() || isLoading) return
+
+                if (command.startsWith("__INTERAPP_REPLY__:", ignoreCase = true)) {
+                    val reply = command.substringAfter(":")
+                    messages = messages + ("ASSISTANT REPLY" to reply)
+                    input = ""
+                    status = "INTER-APP REPLY RECEIVED"
+                    speak(reply, language)
+                    return
+                }
 
                 // Task-result messages travel BIJLI -> MAYA -> JARVIS.
                 if (command.startsWith("__TASK_RESULT__:", ignoreCase = true)) {
@@ -405,6 +417,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     result.onSuccess { reply ->
                         messages = messages + ("JARVIS" to reply)
                         status = if (aiMode == "offline") "OFFLINE AI RESPONSE READY" else "AI RESPONSE READY"
+                        val replyTo = pendingIncomingReplyTo
+                        pendingIncomingReplyTo = null
+                        if (!replyTo.isNullOrBlank()) {
+                            try { sendAssistantReply(replyTo, reply) } catch (_: Exception) {
+                                Toast.makeText(this@MainActivity, "Could not return the assistant reply to JARVIS.", Toast.LENGTH_LONG).show()
+                            }
+                        }
                         speak(reply, language)
                     }.onFailure { error ->
                         messages = messages + ("JARVIS" to ("Sorry, Sir. " + (error.message ?: "Connection failed.")))
@@ -1047,16 +1066,16 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         // is inactive: the user may have opened that assistant directly. Attempt
         // the explicit inter-app launch and command delivery instead.
         return try {
-            sendAssistantCommand(assistants.getValue(target), target, forwarded)
+            sendAssistantCommand(assistants.getValue(target), target, forwarded, "com.example.jarvis")
             prefs.edit().putBoolean(target, true).apply()
-            "Connected to $target and sent the command: $forwarded."
+            "Sent your request to $target. Its AI reply will be returned to JARVIS."
         } catch (_: Exception) {
             prefs.edit().putBoolean(target, false).apply()
             "I could not reach $target. Please open its app once and try again, Sir."
         }
     }
 
-    private fun sendAssistantCommand(packageName: String, assistant: String, command: String) {
+    private fun sendAssistantCommand(packageName: String, assistant: String, command: String, replyToPackage: String? = null) {
         // Launch the known exported activity explicitly. This avoids package-visibility
         // lookup failures on Android while keeping each flavor's application ID distinct.
         val launch = Intent(Intent.ACTION_MAIN).apply {
@@ -1065,12 +1084,25 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
         if (command != "__ACTIVATE__") launch.putExtra(EXTRA_VOICE_COMMAND, command)
+        if (!replyToPackage.isNullOrBlank()) launch.putExtra(EXTRA_REPLY_TO_PACKAGE, replyToPackage)
         startActivity(launch)
     }
+
+    private fun sendAssistantReply(packageName: String, reply: String) {
+        val launch = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+            component = ComponentName(packageName, "com.example.jarvis.MainActivity")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra(EXTRA_VOICE_COMMAND, "__INTERAPP_REPLY__:$reply")
+        }
+        startActivity(launch)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         pendingExternalCommand = intent.getStringExtra(EXTRA_VOICE_COMMAND)
+        pendingIncomingReplyTo = intent.getStringExtra(EXTRA_REPLY_TO_PACKAGE)
         val incomingTeamScript = intent.getStringExtra(EXTRA_TEAM_SCRIPT)
         if (!incomingTeamScript.isNullOrBlank()) {
             teamLanguageTag = languageTag
