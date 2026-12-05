@@ -209,13 +209,20 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
                 val meetingCommand = command.lowercase(Locale.ROOT)
                     .replace(Regex("^[\\s,]*(?:hey\\s+)?jarvis[\\s,:-]*"), "").trim()
+                val hindiTeamCommand = Regex(
+                    "^(?:टीम बातचीत शुरू करो|टीम चर्चा शुरू करो|टीम काउंसिल शुरू करो|टीम मीटिंग शुरू करो|टीम बहस शुरू करो)(?:[।.!,:\\\\s].*)?$"
+                ).matches(meetingCommand)
                 val councilTopic = Regex("^(?:start team council|team council|team council about|council about)\\s+(.+)$", RegexOption.IGNORE_CASE)
                     .find(meetingCommand)?.groupValues?.get(1)?.trim()
+                    ?: if (hindiTeamCommand) {
+                        "ULTRON, MAYA और BIJLI के साथ टीम सहयोग, एक-दूसरे के जवाबों पर प्रतिक्रिया, सवाल और जरूरत पड़ने पर असहमति"
+                    } else null
                 if (BuildConfig.FLAVOR == "jarvis" && !councilTopic.isNullOrBlank()) {
-                    messages = messages + ("YOU" to command) + ("JARVIS" to "I'm convening the team council about: $councilTopic")
+                    val councilLanguage = if (meetingCommand.any { it in '\\u0900'..'\\u097F' }) "hi-IN" else language
+                    messages = messages + ("YOU" to command) + ("JARVIS" to "टीम चर्चा शुरू कर रहा हूँ। सभी assistant एक-एक करके अपनी राय देंगे।")
                     input = ""
                     status = "INTELLIGENT TEAM COUNCIL"
-                    startIntelligentTeamCouncil(councilTopic, language)
+                    startIntelligentTeamCouncil(councilTopic, councilLanguage)
                     return
                 }
                 val debateTopic = Regex("^(?:team debate|debate with team|team debate about)\\s+(.+)$", RegexOption.IGNORE_CASE)
