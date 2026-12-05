@@ -1151,36 +1151,125 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun generateVisualDesign(prompt: String, callback: (Result<Bitmap>) -> Unit) {
         Thread {
-            var connection: HttpURLConnection? = null
             try {
-                val conn = URL("https://jarvis-android-sigma.vercel.app/api/design").openConnection() as HttpURLConnection
-                connection = conn
-                conn.requestMethod = "POST"
-                conn.connectTimeout = 20000
-                conn.readTimeout = 180000
-                conn.doOutput = true
-                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                conn.setRequestProperty("Accept", "application/json")
-                val body = JSONObject().put("prompt", prompt).toString()
-                conn.outputStream.use { output -> output.write(body.toByteArray(Charsets.UTF_8)) }
-                val code = conn.responseCode
-                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-                val responseText = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                val response = JSONObject(responseText)
-                if (code !in 200..299) {
-                    throw IllegalStateException(response.optString("error", "Image service HTTP " + code))
+                // Free, on-device schematic renderer. It does not call a paid image API.
+                val bitmap = Bitmap.createBitmap(1200, 1200, Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(bitmap)
+                val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+                val cyan = android.graphics.Color.rgb(69, 215, 255)
+                val white = android.graphics.Color.WHITE
+                val muted = android.graphics.Color.rgb(154, 180, 201)
+                val panel = android.graphics.Color.rgb(11, 26, 43)
+                val line = android.graphics.Color.rgb(53, 103, 132)
+                canvas.drawColor(android.graphics.Color.rgb(5, 11, 22))
+
+                fun text(value: String, x: Float, y: Float, size: Float, color: Int = white, bold: Boolean = false) {
+                    paint.color = color
+                    paint.textSize = size
+                    paint.typeface = if (bold) android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+                        else android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+                    paint.style = android.graphics.Paint.Style.FILL
+                    canvas.drawText(value.take(62), x, y, paint)
                 }
-                val encoded = response.optString("image_base64", "")
-                if (encoded.isBlank()) throw IllegalStateException("The image service returned no image.")
-                val bytes = Base64.decode(encoded, Base64.DEFAULT)
-                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                    ?: throw IllegalStateException("The generated image could not be opened.")
+                fun box(left: Float, top: Float, right: Float, bottom: Float, color: Int, stroke: Boolean = false, radius: Float = 22f) {
+                    paint.color = color
+                    paint.style = if (stroke) android.graphics.Paint.Style.STROKE else android.graphics.Paint.Style.FILL
+                    paint.strokeWidth = 5f
+                    canvas.drawRoundRect(left, top, right, bottom, radius, radius, paint)
+                    paint.style = android.graphics.Paint.Style.FILL
+                }
+                fun line(x1: Float, y1: Float, x2: Float, y2: Float, color: Int = cyan, width: Float = 5f) {
+                    paint.color = color
+                    paint.strokeWidth = width
+                    paint.style = android.graphics.Paint.Style.STROKE
+                    canvas.drawLine(x1, y1, x2, y2, paint)
+                    paint.style = android.graphics.Paint.Style.FILL
+                }
+                fun polygon(points: List<Pair<Float, Float>>, color: Int, stroke: Boolean = false) {
+                    val path = android.graphics.Path()
+                    points.forEachIndexed { index, point ->
+                        if (index == 0) path.moveTo(point.first, point.second)
+                        else path.lineTo(point.first, point.second)
+                    }
+                    path.close()
+                    paint.color = color
+                    paint.style = if (stroke) android.graphics.Paint.Style.STROKE else android.graphics.Paint.Style.FILL
+                    paint.strokeWidth = 5f
+                    canvas.drawPath(path, paint)
+                    paint.style = android.graphics.Paint.Style.FILL
+                }
+
+                val cleanTitle = prompt.trim().replace(Regex("\\s+"), " ").take(52)
+                text("VISUAL DESIGN STUDIO", 70f, 95f, 34f, cyan, true)
+                text(cleanTitle.uppercase(Locale.ROOT), 70f, 160f, 27f, white, true)
+                text("LOCAL CONCEPT RENDER  •  NOT TO SCALE", 70f, 210f, 18f, muted)
+                line(70f, 245f, 1130f, 245f, line, 3f)
+
+                val lower = prompt.lowercase(Locale.ROOT)
+                when {
+                    lower.contains("3d") || lower.contains("three dimensional") || lower.contains("isometric") -> {
+                        text("ISOMETRIC CONCEPT", 90f, 315f, 26f, cyan, true)
+                        // Three simple isometric volumes, rendered entirely on the phone.
+                        val ox = 600f; val oy = 650f
+                        polygon(listOf(ox to (oy-220f), (ox+260f) to (oy-90f), ox to (oy+40f), (ox-260f) to (oy-90f)), android.graphics.Color.rgb(30, 83, 112))
+                        polygon(listOf((ox-260f) to (oy-90f), ox to (oy+40f), ox to (oy+300f), (ox-260f) to (oy+170f)), android.graphics.Color.rgb(13, 47, 72))
+                        polygon(listOf(ox to (oy+40f), (ox+260f) to (oy-90f), (ox+260f) to (oy+170f), ox to (oy+300f)), android.graphics.Color.rgb(20, 63, 91))
+                        line(ox-260f, oy-90f, ox, oy-220f, cyan, 4f)
+                        line(ox, oy-220f, ox+260f, oy-90f, cyan, 4f)
+                        line(ox, oy-220f, ox, oy+40f, cyan, 4f)
+                        line(ox, oy+40f, ox, oy+300f, line, 3f)
+                        text("TOP / ROOF PLANE", 90f, 1030f, 22f, muted)
+                        text("SIDE ELEVATIONS", 760f, 1030f, 22f, muted)
+                    }
+                    lower.contains("house") || lower.contains("home") || lower.contains("floor plan") ||
+                        lower.contains("room") || lower.contains("bedroom") || lower.contains("kitchen") -> {
+                        text("CONCEPT FLOOR PLAN", 90f, 315f, 26f, cyan, true)
+                        box(120f, 370f, 1080f, 1010f, cyan, true, 0f)
+                        // Interior partitions and room labels.
+                        line(600f, 370f, 600f, 1010f, white, 9f)
+                        line(120f, 690f, 1080f, 690f, white, 9f)
+                        line(600f, 835f, 1080f, 835f, white, 9f)
+                        text("LIVING ROOM", 205f, 555f, 31f, cyan, true)
+                        text("BEDROOM 1", 735f, 555f, 28f, cyan, true)
+                        text("KITCHEN", 220f, 860f, 29f, cyan, true)
+                        text("BATH", 745f, 785f, 25f, cyan, true)
+                        text("BEDROOM 2", 735f, 940f, 25f, cyan, true)
+                        // Door openings are shown as gaps with simple swing arcs.
+                        line(575f, 470f, 575f, 590f, panel, 13f)
+                        line(600f, 735f, 710f, 735f, panel, 13f)
+                        text("SCHEMATIC ONLY • ADD REAL DIMENSIONS BEFORE CONSTRUCTION", 90f, 1080f, 17f, muted)
+                    }
+                    lower.contains("diagram") || lower.contains("flow") || lower.contains("process") ||
+                        lower.contains("system") || lower.contains("steps") -> {
+                        text("PROCESS / SYSTEM DIAGRAM", 90f, 315f, 26f, cyan, true)
+                        val labels = listOf("INPUT / REQUEST", "ANALYSE", "PLAN", "EXECUTE", "RESULT")
+                        val ys = listOf(390f, 520f, 650f, 780f, 910f)
+                        labels.forEachIndexed { index, label ->
+                            box(250f, ys[index], 950f, ys[index] + 82f, panel, false, 18f)
+                            box(250f, ys[index], 950f, ys[index] + 82f, cyan, true, 18f)
+                            text(label, 330f, ys[index] + 53f, 27f, white, true)
+                            if (index < labels.lastIndex) {
+                                line(600f, ys[index] + 84f, 600f, ys[index+1] - 7f, cyan, 5f)
+                                polygon(listOf(588f to (ys[index+1]-18f), 612f to (ys[index+1]-18f), 600f to (ys[index+1]-3f)), cyan)
+                            }
+                        }
+                    }
+                    else -> {
+                        text("DESIGN CONCEPT BOARD", 90f, 315f, 26f, cyan, true)
+                        box(90f, 370f, 1110f, 1010f, panel, false, 28f)
+                        box(145f, 430f, 555f, 760f, cyan, true, 20f)
+                        box(645f, 430f, 1055f, 760f, line, true, 20f)
+                        polygon(listOf(220f to 680f, 350f to 500f, 480f to 680f), android.graphics.Color.rgb(25, 103, 129))
+                        polygon(listOf(710f to 690f, 850f to 485f, 990f to 690f), android.graphics.Color.rgb(31, 75, 112))
+                        text("FORM & SHAPE", 175f, 825f, 25f, cyan, true)
+                        text("LAYOUT & STYLE", 675f, 825f, 25f, cyan, true)
+                        text("Use this as a starting sketch. Refine materials, sizes and details.", 145f, 930f, 20f, muted)
+                    }
+                }
                 runOnUiThread { callback(Result.success(bitmap)) }
             } catch (error: Exception) {
-                val message = error.message ?: "Could not reach the image service."
+                val message = error.message ?: "Could not render the local design."
                 runOnUiThread { callback(Result.failure(IllegalStateException(message))) }
-            } finally {
-                connection?.disconnect()
             }
         }.start()
     }
