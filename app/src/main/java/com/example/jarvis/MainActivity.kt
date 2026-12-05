@@ -1160,7 +1160,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 val white = android.graphics.Color.WHITE
                 val muted = android.graphics.Color.rgb(154, 180, 201)
                 val panel = android.graphics.Color.rgb(11, 26, 43)
-                val line = android.graphics.Color.rgb(53, 103, 132)
+                val gridLineColor = android.graphics.Color.rgb(53, 103, 132)
                 canvas.drawColor(android.graphics.Color.rgb(5, 11, 22))
 
                 fun text(value: String, x: Float, y: Float, size: Float, color: Int = white, bold: Boolean = false) {
@@ -1203,7 +1203,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 text("VISUAL DESIGN STUDIO", 70f, 95f, 34f, cyan, true)
                 text(cleanTitle.uppercase(Locale.ROOT), 70f, 160f, 27f, white, true)
                 text("LOCAL CONCEPT RENDER  •  NOT TO SCALE", 70f, 210f, 18f, muted)
-                line(70f, 245f, 1130f, 245f, line, 3f)
+                line(70f, 245f, 1130f, 245f, gridLineColor, 3f)
 
                 val lower = prompt.lowercase(Locale.ROOT)
                 when {
@@ -1217,7 +1217,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         line(ox-260f, oy-90f, ox, oy-220f, cyan, 4f)
                         line(ox, oy-220f, ox+260f, oy-90f, cyan, 4f)
                         line(ox, oy-220f, ox, oy+40f, cyan, 4f)
-                        line(ox, oy+40f, ox, oy+300f, line, 3f)
+                        line(ox, oy+40f, ox, oy+300f, gridLineColor, 3f)
                         text("TOP / ROOF PLANE", 90f, 1030f, 22f, muted)
                         text("SIDE ELEVATIONS", 760f, 1030f, 22f, muted)
                     }
@@ -1258,7 +1258,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         text("DESIGN CONCEPT BOARD", 90f, 315f, 26f, cyan, true)
                         box(90f, 370f, 1110f, 1010f, panel, false, 28f)
                         box(145f, 430f, 555f, 760f, cyan, true, 20f)
-                        box(645f, 430f, 1055f, 760f, line, true, 20f)
+                        box(645f, 430f, 1055f, 760f, gridLineColor, true, 20f)
                         polygon(listOf(220f to 680f, 350f to 500f, 480f to 680f), android.graphics.Color.rgb(25, 103, 129))
                         polygon(listOf(710f to 690f, 850f to 485f, 990f to 690f), android.graphics.Color.rgb(31, 75, 112))
                         text("FORM & SHAPE", 175f, 825f, 25f, cyan, true)
