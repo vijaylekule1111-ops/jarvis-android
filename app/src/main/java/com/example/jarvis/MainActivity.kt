@@ -202,6 +202,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
                 val meetingCommand = command.lowercase(Locale.ROOT)
                     .replace(Regex("^[\\s,]*(?:hey\\s+)?jarvis[\\s,:-]*"), "").trim()
+                val councilTopic = Regex("^(?:start team council|team council|team council about|council about)\\s+(.+)$", RegexOption.IGNORE_CASE)
+                    .find(meetingCommand)?.groupValues?.get(1)?.trim()
+                if (BuildConfig.FLAVOR == "jarvis" && !councilTopic.isNullOrBlank()) {
+                    messages = messages + ("YOU" to command) + ("JARVIS" to "I'm convening the team council about: $councilTopic")
+                    input = ""
+                    status = "INTELLIGENT TEAM COUNCIL"
+                    startIntelligentTeamCouncil(councilTopic, language)
+                    return
+                }
                 val debateTopic = Regex("^(?:team debate|debate with team|team debate about)\\s+(.+)$", RegexOption.IGNORE_CASE)
                     .find(meetingCommand)?.groupValues?.get(1)?.trim()
                 if (BuildConfig.FLAVOR == "jarvis" && !debateTopic.isNullOrBlank()) {
@@ -519,6 +528,56 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 speakTeamTurn(script.toString(), 0)
             }.onFailure {
                 Toast.makeText(this, "I couldn't generate the team discussion. Check the internet connection and try again.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun startIntelligentTeamCouncil(topic: String, language: String) {
+        val languageName = when (language) {
+            "hi-IN" -> "Hindi"
+            "mr-IN" -> "Marathi"
+            else -> "English"
+        }
+        val prompt = """
+            Convene an intelligent team council to solve this problem: $topic
+            Produce exactly five labelled lines in this exact order, one or two concise, useful sentences per line:
+            JARVIS: Briefly frame the problem and assign the council roles.
+            ULTRON: Give an independent security, reliability, and risk assessment. Identify the most important concern.
+            MAYA: Give an independent strategic recommendation, balancing benefits, user needs, and trade-offs.
+            BIJLI: Give an independent practical execution plan with concrete first steps and a simple way to verify results.
+            JARVIS: Synthesize the three contributions, resolve disagreements, and give one prioritized action plan with a clear first step.
+            Each line must contain only that speaker's dialogue after the label.
+            The three specialists must provide distinct recommendations and must not merely repeat each other.
+            JARVIS's final line must integrate ULTRON, MAYA, and BIJLI rather than inventing unsupported facts.
+            Do not claim to have changed device settings or performed actions. This is advice and planning only.
+            Do not add a title, bullets, markdown, blank lines, or extra commentary.
+            Write all dialogue in $languageName.
+        """.trimIndent()
+        askJarvis(listOf("YOU" to prompt)) { result ->
+            result.onSuccess { reply ->
+                val pattern = Regex("^\\s*(JARVIS|ULTRON|MAYA|BIJLI)\\s*[:：-]\\s*(.+?)\\s*$",
+                    setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
+                val turnsFound = pattern.findAll(reply).map {
+                    it.groupValues[1].uppercase(Locale.ROOT) to it.groupValues[2].trim()
+                }.toList()
+                val expected = listOf("JARVIS", "ULTRON", "MAYA", "BIJLI", "JARVIS")
+                if (turnsFound.size != expected.size || turnsFound.indices.any { turnsFound[it].first != expected[it] }) {
+                    Toast.makeText(this, "The AI team council format was incomplete. Please try again.", Toast.LENGTH_LONG).show()
+                    return@onSuccess
+                }
+                val packageFor = mapOf(
+                    "JARVIS" to "com.example.jarvis",
+                    "ULTRON" to "com.example.ultron",
+                    "MAYA" to "com.example.maya",
+                    "BIJLI" to "com.example.bijli"
+                )
+                val script = JSONArray()
+                turnsFound.forEach { (speaker, line) ->
+                    script.put(JSONObject().put("package", packageFor.getValue(speaker)).put("line", line))
+                }
+                speakTeamTurn(script.toString(), 0)
+            }.onFailure {
+                Toast.makeText(this, "I couldn't generate the team council. Check the internet connection and try again.", Toast.LENGTH_LONG).show()
             }
         }
     }
