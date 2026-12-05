@@ -677,7 +677,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             Use one or two concise, useful sentences in $languageName.
         """.trimIndent()
 
-        askJarvis(listOf("YOU" to prompt), speaker.lowercase(Locale.ROOT), maxTokens = 96) { result ->
+        askJarvis(listOf("YOU" to prompt), speaker.lowercase(Locale.ROOT), maxTokens = 48) { result ->
             result.onSuccess { rawReply ->
                 val line = rawReply.trim()
                     .removePrefix("$speaker:")
