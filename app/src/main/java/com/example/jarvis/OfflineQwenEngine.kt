@@ -106,7 +106,6 @@ class OfflineQwenEngine(private val context: Context) {
                         )
                     )
                 } catch (error: Exception) {
-                    try { candidate.close() } catch (_: Exception) { }
                     throw error
                 }
                 onReady(Result.success(Unit))
