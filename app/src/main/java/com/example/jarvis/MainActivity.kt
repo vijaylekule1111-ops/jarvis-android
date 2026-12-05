@@ -751,9 +751,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             6 -> "Act as BIJLI in the final execution review. Turn the compromise into concrete ordered steps and define how the team can verify the result."
             else -> "Act as JARVIS, the team lead. Weigh the actual arguments from both rounds, explicitly resolve the main disagreement, and deliver the team's final consensus, key caveat, and one clear next step."
         }
-        val previous = transcript.takeLast(2).joinToString("; ") { (name, line) ->
-            "$name: ${line.take(180)}"
-        }.ifBlank { "None yet." }
+        val previous = transcript.joinToString("\n") { (name, line) ->
+            "$name: ${line.take(320)}"
+        }.ifBlank { "No earlier turns. You are opening the discussion." }
         val compactRole = when (index) {
             0 -> "State the problem, a practical proposal, and one decision criterion."
             1 -> "Challenge JARVIS's proposal with one concrete risk and safeguard."
@@ -765,13 +765,17 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             else -> "Summarize the team's consensus, one caveat, and the next action."
         }
         val prompt = """
-            You are $speaker in a four-assistant council. Topic: ${topic.take(220)}
-            Earlier points: $previous
-            Task: $compactRole
-            Reply in $languageName with one concise sentence only. No label or markdown.
+            You are $speaker, a distinct specialist in a four-assistant council.
+            Council topic: ${topic.take(220)}
+            Full discussion so far:
+            $previous
+            Your role: $roleInstruction
+            Your specific task this turn: $compactRole
+            Respond to the actual points made by the other assistants. Add new reasoning; do not repeat their statements.
+            Reply in $languageName in one or two concise sentences. No speaker label or markdown.
         """.trimIndent()
 
-        askJarvis(listOf("YOU" to prompt), speaker.lowercase(Locale.ROOT), maxTokens = 32) { result ->
+        askJarvis(listOf("YOU" to prompt), speaker.lowercase(Locale.ROOT), maxTokens = 48) { result ->
             result.onSuccess { rawReply ->
                 val line = rawReply.trim()
                     .removePrefix("$speaker:")
