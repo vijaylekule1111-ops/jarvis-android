@@ -436,12 +436,66 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val text = command.trim()
         val normalized = text.replace(Regex("^[\\s,]*(?:hey\\s+)?jarvis[\\s,:-]*", RegexOption.IGNORE_CASE), "").trim()
         val lower = normalized.lowercase(Locale.ROOT)
-        val assistants = mapOf(
+        val assistants = linkedMapOf(
             "ultron" to "com.example.ultron",
             "maya" to "com.example.maya",
             "bijli" to "com.example.bijli"
         )
         val prefs = getSharedPreferences("jarvis_master_control", MODE_PRIVATE)
+
+        val activateAll = Regex("^(?:activate|start|wake|launch|open)\\s+(?:all|all assistants|everyone)$", RegexOption.IGNORE_CASE).matches(lower)
+        if (activateAll) {
+            val results = mutableListOf<String>()
+            assistants.forEach { (name, packageName) ->
+                try {
+                    sendAssistantCommand(packageName, name, "__ACTIVATE__")
+                    prefs.edit().putBoolean(name, true).apply()
+                    results.add(name.uppercase(Locale.ROOT))
+                } catch (_: Exception) { }
+            }
+            return if (results.size == assistants.size) {
+                "All assistants activated: ${results.joinToString(", ")}. Standing by, Sir."
+            } else {
+                "Activated ${results.joinToString(", ")}. Could not contact: ${assistants.keys.filter { it.uppercase(Locale.ROOT) !in results }.joinToString(", ")}. Check those installations, Sir."
+            }
+        }
+
+        val deactivateAll = Regex("^(?:deactivate|stop|shutdown|close)\\s+(?:all|all assistants|everyone)$", RegexOption.IGNORE_CASE).matches(lower)
+        if (deactivateAll) {
+            val results = mutableListOf<String>()
+            assistants.forEach { (name, packageName) ->
+                try {
+                    sendAssistantCommand(packageName, name, "deactivate $name")
+                    prefs.edit().putBoolean(name, false).apply()
+                    results.add(name.uppercase(Locale.ROOT))
+                } catch (_: Exception) { }
+            }
+            return "Deactivation commands sent to ${results.joinToString(", ")}."
+        }
+
+        val broadcast = Regex("^(?:tell|ask|command)\\s+(?:all|all assistants|everyone)\\s+(?:to\\s+)?(.+)$", RegexOption.IGNORE_CASE)
+            .find(normalized)
+            ?: Regex("^(?:broadcast)\\s+(.+)$", RegexOption.IGNORE_CASE).find(normalized)
+        if (broadcast != null) {
+            val forwarded = broadcast.groupValues[1].trim()
+            if (forwarded.isBlank()) return null
+            val results = mutableListOf<String>()
+            val failed = mutableListOf<String>()
+            assistants.forEach { (name, packageName) ->
+                try {
+                    sendAssistantCommand(packageName, name, forwarded)
+                    prefs.edit().putBoolean(name, true).apply()
+                    results.add(name.uppercase(Locale.ROOT))
+                } catch (_: Exception) {
+                    failed.add(name.uppercase(Locale.ROOT))
+                }
+            }
+            return buildString {
+                if (results.isNotEmpty()) append("Broadcast sent to ${results.joinToString(", ")}: $forwarded. ")
+                if (failed.isNotEmpty()) append("Could not contact ${failed.joinToString(", ")}. ")
+                append("Sir.")
+            }
+        }
 
         val activation = Regex("^(?:activate|start|wake|launch|open|call)\\s+(ultron|maya|bijli)$", RegexOption.IGNORE_CASE)
             .find(lower)?.groupValues?.get(1)
