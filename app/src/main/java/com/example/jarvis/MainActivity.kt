@@ -632,7 +632,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         transcript: List<Pair<String, String>>,
         script: JSONArray
     ) {
-        val speakers = listOf("JARVIS", "ULTRON", "MAYA", "BIJLI", "JARVIS")
+        val speakers = listOf("JARVIS", "ULTRON", "MAYA", "BIJLI", "ULTRON", "MAYA", "BIJLI", "JARVIS")
         val packageFor = mapOf(
             "JARVIS" to "com.example.jarvis",
             "ULTRON" to "com.example.ultron",
@@ -646,11 +646,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
         val speaker = speakers[index]
         val roleInstruction = when (index) {
-            0 -> "Frame the problem, state a preliminary approach, and identify what the team should examine."
-            1 -> "Act as ULTRON, the security and reliability specialist. Directly evaluate JARVIS's proposal, identify a concrete risk, and suggest a mitigation."
-            2 -> "Act as MAYA, the strategy specialist. Respond directly to ULTRON's concern and JARVIS's proposal; balance user needs, benefits, and trade-offs."
-            3 -> "Act as BIJLI, the execution specialist. Respond to MAYA's recommendation and identify practical steps, dependencies, and how to verify success."
-            else -> "Act as JARVIS. Refer to the actual points raised by ULTRON, MAYA, and BIJLI, resolve any disagreement, and give one prioritized decision with a clear first step."
+            0 -> "Act as JARVIS, the team lead. Frame the problem, state a preliminary proposal, and identify the decision criteria."
+            1 -> "Act as ULTRON, the security and reliability specialist. Challenge a specific assumption in JARVIS's proposal, explain a concrete risk, and recommend a safeguard."
+            2 -> "Act as MAYA, the strategy and creative specialist. Directly answer ULTRON's challenge and offer a credible alternative with its benefits and trade-offs."
+            3 -> "Act as BIJLI, the execution specialist. Stress-test MAYA's alternative for cost, effort, dependencies, and practical feasibility."
+            4 -> "Act as ULTRON in a second review round. Respond specifically to BIJLI's feasibility points, test the alternative against the original risk, and state what must change for it to be reliable."
+            5 -> "Act as MAYA in a second review round. Address ULTRON's remaining objection and propose a practical compromise that preserves the strongest benefits."
+            6 -> "Act as BIJLI in the final execution review. Turn the compromise into concrete ordered steps and define how the team can verify the result."
+            else -> "Act as JARVIS, the team lead. Weigh the actual arguments from both rounds, explicitly resolve the main disagreement, and deliver the team's final consensus, key caveat, and one clear next step."
         }
         val previous = if (transcript.isEmpty()) {
             "No one has spoken yet."
