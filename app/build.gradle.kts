@@ -52,6 +52,8 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.foundation:foundation")
+    // On-device Qwen inference (LiteRT-LM)
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.0")
     implementation("com.github.vijaylekule1111-ops:openwakeword-android:5fe0124273c1e3f1ca65a6d200df084a525a346e")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
