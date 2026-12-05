@@ -181,7 +181,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     return
                 }
 
-                val ultronReply = handleUltronControlCommand(command)
+                val ultronReply = handleMasterControlCommand(command)
                 if (ultronReply != null) {
                     messages = messages + ("YOU" to command) + ("JARVIS" to ultronReply)
                     input = ""
@@ -256,8 +256,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             val incomingVoiceCommand = pendingExternalCommand
             LaunchedEffect(incomingVoiceCommand) {
                 if (!incomingVoiceCommand.isNullOrBlank()) {
-                    if (incomingVoiceCommand.equals("deactivate ultron", ignoreCase = true) && BuildConfig.FLAVOR == "ultron") finish()
-                    else submitCommand(incomingVoiceCommand)
+                    val deactivateThisApp = when (BuildConfig.FLAVOR) {
+                        "ultron" -> incomingVoiceCommand.equals("deactivate ultron", ignoreCase = true)
+                        "maya" -> incomingVoiceCommand.equals("deactivate maya", ignoreCase = true)
+                        "bijli" -> incomingVoiceCommand.equals("deactivate bijli", ignoreCase = true)
+                        else -> false
+                    }
+                    if (deactivateThisApp) finish() else submitCommand(incomingVoiceCommand)
                     pendingExternalCommand = null
                 }
             }
@@ -426,42 +431,70 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         return "Bijli ke paas thodi der hi rukna, baad mein mere paas hi aana, mere boss."
     }
 
-    private fun handleUltronControlCommand(command: String): String? {
+    private fun handleMasterControlCommand(command: String): String? {
         if (BuildConfig.FLAVOR != "jarvis") return null
         val text = command.trim()
-        // Accept natural spoken forms such as "JARVIS, activate ULTRON".
         val normalized = text.replace(Regex("^[\\s,]*(?:hey\\s+)?jarvis[\\s,:-]*", RegexOption.IGNORE_CASE), "").trim()
         val lower = normalized.lowercase(Locale.ROOT)
-        val prefs = getSharedPreferences("jarvis_ultron_control", MODE_PRIVATE)
-        val active = prefs.getBoolean("active", false)
-        if (lower in listOf("activate ultron", "start ultron", "wake ultron", "launch ultron", "open ultron")) {
-            return try { sendUltronBroadcast("__ACTIVATE__"); prefs.edit().putBoolean("active", true).apply(); "ULTRON activated. Awaiting your commands, Sir." }
-            catch (_: Exception) { "I could not contact ULTRON. Please install the ULTRON app first." }
+        val assistants = mapOf(
+            "ultron" to "com.example.ultron",
+            "maya" to "com.example.maya",
+            "bijli" to "com.example.bijli"
+        )
+        val prefs = getSharedPreferences("jarvis_master_control", MODE_PRIVATE)
+
+        val activation = Regex("^(?:activate|start|wake|launch|open|call)\\s+(ultron|maya|bijli)$", RegexOption.IGNORE_CASE)
+            .find(lower)?.groupValues?.get(1)
+        if (activation != null) {
+            return try {
+                sendAssistantCommand(assistants.getValue(activation), activation, "__ACTIVATE__")
+                prefs.edit().putBoolean(activation, true).apply()
+                "$activation activated. Awaiting your commands, Sir."
+            } catch (_: Exception) {
+                "I could not contact $activation. Please install its APK first."
+            }
         }
-        if (lower in listOf("deactivate ultron", "stop ultron", "shutdown ultron")) {
-            if (!active) return "ULTRON is already inactive, Sir."
-            return try { sendUltronBroadcast("deactivate ultron"); prefs.edit().putBoolean("active", false).apply(); "ULTRON deactivation command sent, Sir." }
-            catch (_: Exception) { "I could not contact ULTRON, Sir." }
+
+        val shutdown = Regex("^(?:deactivate|stop|shutdown|close)\\s+(ultron|maya|bijli)$", RegexOption.IGNORE_CASE)
+            .find(lower)?.groupValues?.get(1)
+        if (shutdown != null) {
+            return try {
+                sendAssistantCommand(assistants.getValue(shutdown), shutdown, "deactivate $shutdown")
+                prefs.edit().putBoolean(shutdown, false).apply()
+                "$shutdown deactivation command sent, Sir."
+            } catch (_: Exception) {
+                "I could not contact $shutdown, Sir."
+            }
         }
-        val forwarded = Regex("^(?:jarvis[, ]+)?(?:tell|ask|command)\\s+ultron\\s+(?:to\\s+)?(.+)$", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.trim()
-            ?: Regex("^ultron[, ]+(.+)$", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.trim() ?: return null
-        if (!active) return "ULTRON is inactive. Say activate ULTRON first, Sir."
-        return try { sendUltronBroadcast(forwarded); "Command sent to ULTRON: $forwarded." }
-        catch (_: Exception) { "I could not send that command to ULTRON, Sir." }
+
+        val delegated = Regex("^(?:tell|ask|command)\\s+(ultron|maya|bijli)\\s+(?:to\\s+)?(.+)$", RegexOption.IGNORE_CASE)
+            .find(normalized)
+            ?: Regex("^(ultron|maya|bijli)[, ]+(.+)$", RegexOption.IGNORE_CASE).find(normalized)
+            ?: return null
+        val target = delegated.groupValues[1].lowercase(Locale.ROOT)
+        val forwarded = delegated.groupValues[2].trim()
+        if (forwarded.isBlank()) return null
+        if (!prefs.getBoolean(target, false)) {
+            return "$target is inactive. Say activate $target first, Sir."
+        }
+        return try {
+            sendAssistantCommand(assistants.getValue(target), target, forwarded)
+            "Command sent to $target: $forwarded."
+        } catch (_: Exception) {
+            "I could not send that command to $target, Sir."
+        }
     }
-    private fun sendUltronBroadcast(command: String) {
-        // Launch ULTRON directly from the foreground JARVIS activity.
-        // Android may block an Activity launch initiated inside a background BroadcastReceiver.
-        val launch = packageManager.getLaunchIntentForPackage("com.example.ultron")
-            ?: throw IllegalStateException("ULTRON is not installed")
+
+    private fun sendAssistantCommand(packageName: String, assistant: String, command: String) {
+        val launch = packageManager.getLaunchIntentForPackage(packageName)
+            ?: throw IllegalStateException("$assistant is not installed")
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        if (command != "__ACTIVATE__") {
-            launch.putExtra(EXTRA_VOICE_COMMAND, command)
-        }
+        if (command != "__ACTIVATE__") launch.putExtra(EXTRA_VOICE_COMMAND, command)
         startActivity(launch)
     }
     override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent); setIntent(intent)
+        super.onNewIntent(intent)
+        setIntent(intent)
         pendingExternalCommand = intent.getStringExtra(EXTRA_VOICE_COMMAND)
     }
     private fun handleDeviceLockCommand(command: String): String? {
