@@ -677,7 +677,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             Use one or two concise, useful sentences in $languageName.
         """.trimIndent()
 
-        askJarvis(listOf("YOU" to prompt), speaker.lowercase(Locale.ROOT)) { result ->
+        askJarvis(listOf("YOU" to prompt), speaker.lowercase(Locale.ROOT), maxTokens = 96) { result ->
             result.onSuccess { rawReply ->
                 val line = rawReply.trim()
                     .removePrefix("$speaker:")
@@ -1344,7 +1344,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }.start()
     }
 
-    private fun askJarvis(conversation: List<Pair<String, String>>, assistant: String = BuildConfig.FLAVOR, callback: (Result<String>) -> Unit) {
+    private fun askJarvis(conversation: List<Pair<String, String>>, assistant: String = BuildConfig.FLAVOR, maxTokens: Int? = null, callback: (Result<String>) -> Unit) {
         Thread {
             var connection: HttpURLConnection? = null
             try {
@@ -1361,7 +1361,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     val role = if (item.first == "YOU") "user" else "assistant"
                     history.put(JSONObject().put("role", role).put("content", item.second))
                 }
-                val body = JSONObject().put("messages", history).put("assistant", assistant).toString()
+                val requestBody = JSONObject().put("messages", history).put("assistant", assistant)\n                if (maxTokens != null) requestBody.put("max_tokens", maxTokens.coerceIn(64, 128))\n                val body = requestBody.toString()
                 conn.outputStream.use { output -> output.write(body.toByteArray(Charsets.UTF_8)) }
                 val code = conn.responseCode
                 val stream = if (code in 200..299) conn.inputStream else conn.errorStream
