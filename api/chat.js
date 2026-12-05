@@ -101,9 +101,10 @@ export default async function handler(req, res) {
   }
 
   const requestedMaxTokens = Number(req.body?.max_tokens);
+  // Keep each assistant turn small to fit the current Groq TPM allowance.
   const maxTokens = Number.isInteger(requestedMaxTokens)
-    ? Math.max(64, Math.min(320, requestedMaxTokens))
-    : 320;
+    ? Math.max(32, Math.min(128, requestedMaxTokens))
+    : 96;
 
   const safeMessages = [{
     role: "system",
