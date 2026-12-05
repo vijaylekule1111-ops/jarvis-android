@@ -65,8 +65,13 @@ private const val JARVIS_API_URL = "https://jarvis-android-sigma.vercel.app/api/
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     companion object {
         const val EXTRA_VOICE_COMMAND = "com.example.jarvis.EXTRA_VOICE_COMMAND"
+        const val EXTRA_TEAM_SCRIPT = "com.example.jarvis.EXTRA_TEAM_SCRIPT"
+        const val EXTRA_TEAM_INDEX = "com.example.jarvis.EXTRA_TEAM_INDEX"
     }
     private var pendingExternalCommand by mutableStateOf<String?>(null)
+    private var pendingTeamScript: String? = null
+    private var pendingTeamIndex: Int = 0
+    private var teamLanguageTag: String = "hi-IN"
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var startupAudioTrack: AudioTrack? = null
@@ -144,6 +149,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pendingExternalCommand = intent.getStringExtra(EXTRA_VOICE_COMMAND)
+        pendingTeamScript = intent.getStringExtra(EXTRA_TEAM_SCRIPT)
+        pendingTeamIndex = intent.getIntExtra(EXTRA_TEAM_INDEX, 0)
         tts = TextToSpeech(this, this)
 
         setContent {
@@ -171,6 +178,17 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             fun submitCommand(rawCommand: String) {
                 val command = rawCommand.trim()
                 if (command.isBlank() || isLoading) return
+
+                val meetingCommand = command.lowercase(Locale.ROOT)
+                    .replace(Regex("^[\\s,]*(?:hey\\s+)?jarvis[\\s,:-]*"), "").trim()
+                if (BuildConfig.FLAVOR == "jarvis" &&
+                    meetingCommand in listOf("start team meeting", "team meeting", "start meeting", "begin team meeting")) {
+                    messages = messages + ("YOU" to command) + ("JARVIS" to "Starting team communication. Stand by.")
+                    input = ""
+                    status = "TEAM MEETING"
+                    startTeamMeeting(language)
+                    return
+                }
 
                 val mayaReply = handleMayaControlCommand(command)
                 if (mayaReply != null) {
@@ -410,6 +428,83 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun startTeamMeeting(language: String) {
+        teamLanguageTag = language
+        val hindi = language == "hi-IN"
+        val script = JSONArray()
+        val turns = listOf(
+            "com.example.jarvis" to if (hindi) "टीम, क्या आप सभी ऑनलाइन हैं?" else "Team, are you all online?",
+            "com.example.ultron" to if (hindi) "ULTRON ऑनलाइन है, बॉस। सिस्टम तैयार हैं।" else "ULTRON online, Boss. All systems are ready.",
+            "com.example.maya" to if (hindi) "मैं तैयार हूँ, बॉस। बताइए, आज क्या करना है?" else "I'm ready, Boss. What shall we do today?",
+            "com.example.bijli" to if (hindi) "मैं भी तैयार हूँ, बॉस! अब किसकी बारी है?" else "I'm ready too, Boss! Who goes next?",
+            "com.example.jarvis" to if (hindi) "बहुत बढ़िया। पूरी टीम तैयार है। अब हम आपके आदेश पर साथ काम करेंगे।" else "Excellent. The whole team is ready. We'll work together on your commands."
+        )
+        turns.forEach { (packageName, line) ->
+            script.put(JSONObject().put("package", packageName).put("line", line))
+        }
+        speakTeamTurn(script.toString(), 0)
+    }
+
+    private fun speakTeamTurn(scriptText: String, index: Int) {
+        if (!ttsReady) {
+            pendingTeamScript = scriptText
+            pendingTeamIndex = index
+            return
+        }
+        try {
+            val turns = JSONArray(scriptText)
+            if (index !in 0 until turns.length()) return
+            val turn = turns.getJSONObject(index)
+            val line = turn.getString("line")
+            setOrbState(WakeWordService.STATE_SPEAKING)
+            val selectedLanguage = if (line.any { it in '\u0900'..'\u097F' }) "hi-IN" else "en-IN"
+            val languageResult = tts?.setLanguage(Locale.forLanguageTag(selectedLanguage))
+            if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+                languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                tts?.setLanguage(Locale.US)
+            }
+            when (BuildConfig.FLAVOR) {
+                "ultron" -> { tts?.setPitch(0.32f); tts?.setSpeechRate(0.66f) }
+                "maya" -> { tts?.setPitch(1.12f); tts?.setSpeechRate(0.94f) }
+                "bijli" -> { tts?.setPitch(1.22f); tts?.setSpeechRate(0.98f) }
+                else -> { tts?.setPitch(0.55f); tts?.setSpeechRate(0.78f) }
+            }
+            tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) { }
+                override fun onDone(utteranceId: String?) {
+                    runOnUiThread {
+                        setOrbState(WakeWordService.STATE_IDLE)
+                        val nextIndex = index + 1
+                        if (nextIndex < turns.length()) {
+                            val nextPackage = turns.getJSONObject(nextIndex).getString("package")
+                            val nextIntent = Intent(Intent.ACTION_MAIN).apply {
+                                addCategory(Intent.CATEGORY_LAUNCHER)
+                                component = ComponentName(nextPackage, "com.example.jarvis.MainActivity")
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                putExtra(EXTRA_TEAM_SCRIPT, scriptText)
+                                putExtra(EXTRA_TEAM_INDEX, nextIndex)
+                            }
+                            try { startActivity(nextIntent) } catch (_: Exception) {
+                                Toast.makeText(this@MainActivity, "Could not continue the team meeting.", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                }
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) {
+                    runOnUiThread { setOrbState(WakeWordService.STATE_IDLE) }
+                }
+                override fun onError(utteranceId: String?, errorCode: Int) {
+                    runOnUiThread { setOrbState(WakeWordService.STATE_IDLE) }
+                }
+            })
+            tts?.speak(line, TextToSpeech.QUEUE_FLUSH, null, "team-turn-$index")
+        } catch (_: Exception) {
+            setOrbState(WakeWordService.STATE_IDLE)
+            Toast.makeText(this, "Team conversation could not continue.", Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun handleMayaControlCommand(command: String): String? {
         if (BuildConfig.FLAVOR != "maya") return null
         val normalized = command.trim().lowercase(Locale.ROOT)
@@ -554,6 +649,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         super.onNewIntent(intent)
         setIntent(intent)
         pendingExternalCommand = intent.getStringExtra(EXTRA_VOICE_COMMAND)
+        val incomingTeamScript = intent.getStringExtra(EXTRA_TEAM_SCRIPT)
+        if (!incomingTeamScript.isNullOrBlank()) {
+            teamLanguageTag = languageTag
+            if (ttsReady) speakTeamTurn(incomingTeamScript, intent.getIntExtra(EXTRA_TEAM_INDEX, 0))
+            else {
+                pendingTeamScript = incomingTeamScript
+                pendingTeamIndex = intent.getIntExtra(EXTRA_TEAM_INDEX, 0)
+            }
+        }
     }
     private fun handleDeviceLockCommand(command: String): String? {
         val normalized = command.trim().lowercase(Locale.ROOT)
@@ -824,6 +928,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     override fun onInit(result: Int) {
         ttsReady = result == TextToSpeech.SUCCESS
         if (ttsReady) {
+            val meetingScript = pendingTeamScript
+            if (!meetingScript.isNullOrBlank()) {
+                val meetingIndex = pendingTeamIndex
+                pendingTeamScript = null
+                speakTeamTurn(meetingScript, meetingIndex)
+                return
+            }
             // Play the original startup music first, then speak the welcome message.
             playStartupBgm()
             Thread {
