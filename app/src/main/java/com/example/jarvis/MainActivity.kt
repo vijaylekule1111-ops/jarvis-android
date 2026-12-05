@@ -202,6 +202,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
                 val meetingCommand = command.lowercase(Locale.ROOT)
                     .replace(Regex("^[\\s,]*(?:hey\\s+)?jarvis[\\s,:-]*"), "").trim()
+                val discussionTopic = Regex("^(?:team discuss|discuss with team|team conversation about|team talk about)\\s+(.+)$", RegexOption.IGNORE_CASE)
+                    .find(meetingCommand)?.groupValues?.get(1)?.trim()
+                if (BuildConfig.FLAVOR == "jarvis" && !discussionTopic.isNullOrBlank()) {
+                    messages = messages + ("YOU" to command) + ("JARVIS" to "I'll ask the whole team to discuss: $discussionTopic")
+                    input = ""
+                    status = "AI TEAM DISCUSSION"
+                    startSmartTeamDiscussion(discussionTopic, language)
+                    return
+                }
                 if (BuildConfig.FLAVOR == "jarvis" &&
                     meetingCommand in listOf("start team meeting", "team meeting", "start meeting", "begin team meeting")) {
                     messages = messages + ("YOU" to command) + ("JARVIS" to "Starting team communication. Stand by.")
@@ -456,6 +465,51 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     }
                     }
                 }
+            }
+        }
+    }
+
+    private fun startSmartTeamDiscussion(topic: String, language: String) {
+        val languageName = when (language) {
+            "hi-IN" -> "Hindi"
+            "mr-IN" -> "Marathi"
+            else -> "English"
+        }
+        val prompt = """
+            Create a short, useful team discussion about this topic: $topic
+            Write exactly four separate lines, one per assistant, in this exact order:
+            JARVIS: ...
+            ULTRON: ...
+            MAYA: ...
+            BIJLI: ...
+            Each assistant must add a distinct practical viewpoint, not merely repeat the others.
+            Keep each line to one or two short sentences. Do not add a title, bullets, markdown, or any extra text.
+            Write all four lines in $languageName.
+        """.trimIndent()
+        askJarvis(listOf("YOU" to prompt)) { result ->
+            result.onSuccess { reply ->
+                val linePattern = Regex("^\\s*(JARVIS|ULTRON|MAYA|BIJLI)\\s*[:：-]\\s*(.+?)\\s*$",
+                    setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
+                val responses = linePattern.findAll(reply).associate {
+                    it.groupValues[1].uppercase(Locale.ROOT) to it.groupValues[2].trim()
+                }
+                val packages = listOf(
+                    "JARVIS" to "com.example.jarvis",
+                    "ULTRON" to "com.example.ultron",
+                    "MAYA" to "com.example.maya",
+                    "BIJLI" to "com.example.bijli"
+                )
+                if (packages.any { responses[it.first].isNullOrBlank() }) {
+                    Toast.makeText(this, "The AI team discussion format was incomplete. Please try again.", Toast.LENGTH_LONG).show()
+                    return@onSuccess
+                }
+                val script = JSONArray()
+                packages.forEach { (name, packageName) ->
+                    script.put(JSONObject().put("package", packageName).put("line", responses.getValue(name)))
+                }
+                speakTeamTurn(script.toString(), 0)
+            }.onFailure {
+                Toast.makeText(this, "I couldn't generate the team discussion. Check the internet connection and try again.", Toast.LENGTH_LONG).show()
             }
         }
     }
