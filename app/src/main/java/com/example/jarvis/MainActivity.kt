@@ -507,11 +507,28 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun handleMayaControlCommand(command: String): String? {
         if (BuildConfig.FLAVOR != "maya") return null
-        val normalized = command.trim().lowercase(Locale.ROOT)
-        val callsBijli = normalized.contains("बिजली") &&
-            (normalized.contains("बोलाव") || normalized.contains("बुलाओ") ||
-             normalized.contains("ला") || normalized.contains("open") || normalized.contains("call")) ||
-            normalized in listOf("open bijli", "launch bijli", "call bijli", "bijli ko bulao", "bijli ko bulao maya")
+        val normalized = command.trim()
+        val lower = normalized.lowercase(Locale.ROOT)
+
+        // Allow MAYA to delegate a real task to BIJLI, not only activate/call her.
+        val delegated = Regex("^(?:tell|ask|command)\\s+bijli\\s+(?:to\\s+)?(.+)$", RegexOption.IGNORE_CASE)
+            .find(normalized)
+            ?: Regex("^bijli[, ]+(.+)$", RegexOption.IGNORE_CASE).find(normalized)
+        if (delegated != null) {
+            val forwarded = delegated.groupValues[1].trim()
+            if (forwarded.isBlank()) return "Boss, what should I ask BIJLI to do?"
+            return try {
+                sendAssistantCommand("com.example.bijli", "bijli", forwarded)
+                "BIJLI, please handle this: $forwarded. I'll let you know when she's done, Boss."
+            } catch (_: Exception) {
+                "Boss, I couldn't contact BIJLI. Please check that BIJLI is installed."
+            }
+        }
+
+        val callsBijli = (lower.contains("बिजली") &&
+            (lower.contains("बोलाव") || lower.contains("बुलाओ") ||
+             lower.contains("ला") || lower.contains("open") || lower.contains("call"))) ||
+            lower in listOf("open bijli", "launch bijli", "call bijli", "bijli ko bulao", "bijli ko bulao maya")
         if (!callsBijli) return null
         val launch = packageManager.getLaunchIntentForPackage("com.example.bijli")
             ?: return "Boss, BIJLI is not installed yet. Please install BIJLI first."
