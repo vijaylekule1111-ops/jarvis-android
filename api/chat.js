@@ -19,6 +19,33 @@ function rateLimited(ip) {
   return false;
 }
 
+function retryDelayMs(response, message) {
+  const retryAfter = response.headers.get("retry-after");
+  if (retryAfter) {
+    const seconds = Number(retryAfter);
+    if (Number.isFinite(seconds)) return Math.max(500, Math.min(8000, seconds * 1000));
+    const dateDelay = Date.parse(retryAfter) - Date.now();
+    if (Number.isFinite(dateDelay) && dateDelay > 0) return Math.max(500, Math.min(8000, dateDelay));
+  }
+
+  const reset = response.headers.get("x-ratelimit-reset-tokens");
+  const resetMatch = reset?.match(/([\d.]+)\s*(ms|s|m)?/i);
+  if (resetMatch) {
+    const amount = Number(resetMatch[1]);
+    const unit = (resetMatch[2] || "s").toLowerCase();
+    const multiplier = unit === "ms" ? 1 : unit === "m" ? 60000 : 1000;
+    return Math.max(500, Math.min(8000, amount * multiplier));
+  }
+
+  const messageMatch = String(message || "").match(/try again in\s+([\d.]+)\s*s/i);
+  if (messageMatch) return Math.max(500, Math.min(8000, Number(messageMatch[1]) * 1000));
+  return 3000;
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
 
@@ -73,6 +100,11 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "Unknown assistant. Use jarvis, ultron, maya, or bijli." });
   }
 
+  const requestedMaxTokens = Number(req.body?.max_tokens);
+  const maxTokens = Number.isInteger(requestedMaxTokens)
+    ? Math.max(64, Math.min(320, requestedMaxTokens))
+    : 320;
+
   const safeMessages = [{
     role: "system",
     content: profiles[assistant].join(" ")
@@ -87,29 +119,43 @@ export default async function handler(req, res) {
   }
 
   try {
-    const upstream = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${apiKey}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        model: process.env.GROQ_MODEL || "qwen/qwen3.8-27b",
-        messages: safeMessages,
-        max_tokens: 500
-      })
-    });
+    let upstream;
+    let data;
 
-    const data = await upstream.json();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      upstream = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${apiKey}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          model: process.env.GROQ_MODEL || "qwen/qwen3.8-27b",
+          messages: safeMessages,
+          max_tokens: maxTokens
+        })
+      });
+
+      data = await upstream.json();
+      if (upstream.status !== 429 || attempt === 1) break;
+
+      const waitMs = retryDelayMs(upstream, data?.error?.message || data?.message);
+      console.warn("Groq rate limit reached; retrying once after", waitMs, "ms");
+      await sleep(waitMs);
+    }
+
     if (!upstream.ok) {
       const apiError = data?.error || {};
       const safeMessage = String(apiError.message || data?.message || "Unknown Groq API error").slice(0, 280);
       const errorCode = String(apiError.code || apiError.type || "provider_error").slice(0, 80);
       const requestId = upstream.headers.get("x-request-id") || undefined;
       console.error("Groq API error:", upstream.status, errorCode, safeMessage, requestId || "");
-      return res.status(upstream.status === 429 ? 429 : 502).json({
+      const status = upstream.status === 429 ? 429 : 502;
+      res.setHeader("Retry-After", "5");
+      return res.status(status).json({
         error: "Groq API error (" + upstream.status + ", " + errorCode + "): " + safeMessage,
-        request_id: requestId
+        request_id: requestId,
+        retry_after_seconds: upstream.status === 429 ? 5 : undefined
       });
     }
 
