@@ -486,9 +486,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun sendAssistantCommand(packageName: String, assistant: String, command: String) {
-        val launch = packageManager.getLaunchIntentForPackage(packageName)
-            ?: throw IllegalStateException("$assistant is not installed")
-        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        // Launch the known exported activity explicitly. This avoids package-visibility
+        // lookup failures on Android while keeping each flavor's application ID distinct.
+        val launch = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+            component = ComponentName(packageName, "com.example.jarvis.MainActivity")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
         if (command != "__ACTIVATE__") launch.putExtra(EXTRA_VOICE_COMMAND, command)
         startActivity(launch)
     }
