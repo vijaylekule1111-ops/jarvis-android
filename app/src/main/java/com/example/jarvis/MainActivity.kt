@@ -252,6 +252,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     return
                 }
 
+                if (BuildConfig.FLAVOR == "jarvis" && shouldAutoRouteToTeam(meetingCommand)) {
+                    val councilLanguage = if (meetingCommand.any { it in '\u0900'..'\u097F' }) "hi-IN" else language
+                    messages = messages + ("YOU" to command) + ("JARVIS" to "यह काम टीम के लिए उपयुक्त है। मैं इसे ULTRON, MAYA और BIJLI के साथ बाँटकर चर्चा शुरू कर रहा हूँ।")
+                    input = ""
+                    status = "AUTO TEAM COORDINATION"
+                    startIntelligentTeamCouncil(command, councilLanguage)
+                    return
+                }
+
                 val visualPrompt = extractVisualDesignPrompt(meetingCommand)
                 if (!visualPrompt.isNullOrBlank()) {
                     messages = messages + ("YOU" to command) + ("JARVIS" to "I'll create a visual concept for: $visualPrompt")
@@ -589,6 +598,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 Toast.makeText(this, "I couldn't generate the team discussion. Check the internet connection and try again.", Toast.LENGTH_LONG).show()
             }
         }
+    }
+
+    private fun shouldAutoRouteToTeam(command: String): Boolean {
+        val patterns = listOf(
+            Regex("\\b(design|plan|create|build|develop|compare|analyse|analyze|research|investigate|solve|prepare|draft|strategy|project|architecture|layout|blueprint|budget|workflow|roadmap|proposal|3bhk|2bhk|4bhk)\\b", RegexOption.IGNORE_CASE),
+            Regex("(डिज़ाइन|डिजाइन|प्लान|योजना|नक्शा|तुलना|विश्लेषण|जाँच|समाधान|प्रोजेक्ट|बजट|रणनीति|निर्माण|आर्किटेक्चर|लेआउट|तैयार करो|बनाकर दो|बनाओ|तैयार करें|घर का डिज़ाइन|घर का डिजाइन)")
+        )
+        return patterns.any { it.containsMatchIn(command) }
     }
 
     private fun startIntelligentTeamCouncil(topic: String, language: String) {
