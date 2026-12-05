@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         const val EXTRA_TEAM_SCRIPT = "com.example.jarvis.EXTRA_TEAM_SCRIPT"
         const val EXTRA_TEAM_INDEX = "com.example.jarvis.EXTRA_TEAM_INDEX"
     }
+    private var offlineQwen: OfflineQwenEngine? = null
     private var pendingExternalCommand by mutableStateOf<String?>(null)
     private var pendingTeamScript: String? = null
     private var pendingTeamIndex: Int = 0
@@ -158,12 +159,17 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         pendingTeamScript = intent.getStringExtra(EXTRA_TEAM_SCRIPT)
         pendingTeamIndex = intent.getIntExtra(EXTRA_TEAM_INDEX, 0)
         tts = TextToSpeech(this, this)
+        if (BuildConfig.FLAVOR == "jarvis") offlineQwen = OfflineQwenEngine(this)
 
         setContent {
             var language by remember { mutableStateOf("en-IN") }
             var input by remember { mutableStateOf("") }
             var status by remember { mutableStateOf("SYSTEM STANDBY") }
             var isLoading by remember { mutableStateOf(false) }
+            var aiMode by remember { mutableStateOf("online") }
+            var offlineReady by remember { mutableStateOf(false) }
+            var offlineLoading by remember { mutableStateOf(false) }
+            var offlineProgressText by remember { mutableStateOf("Qwen model not installed in JARVIS yet.") }
             var generatedDesign by remember { mutableStateOf<Bitmap?>(null) }
             var messages by remember {
                 val assistantName = when (BuildConfig.FLAVOR) {
@@ -181,6 +187,41 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 mutableStateOf(listOf(assistantName to initialMessage))
             }
             languageTag = language
+
+            fun prepareOfflineQwen() {
+                if (offlineLoading || offlineReady) return
+                offlineLoading = true
+                offlineProgressText = "Preparing Qwen download…"
+                status = "SETTING UP OFFLINE AI"
+                offlineQwen?.downloadAndLoad(
+                    onProgress = { downloaded, total ->
+                        val percent = if (total > 0L) (downloaded * 100L / total).coerceIn(0L, 100L) else 0L
+                        runOnUiThread { offlineProgressText = "Downloading Qwen model: $percent%" }
+                    },
+                    onStatus = { message ->
+                        runOnUiThread { offlineProgressText = message }
+                    },
+                    onReady = { result ->
+                        runOnUiThread {
+                            offlineLoading = false
+                            result.onSuccess {
+                                offlineReady = true
+                                aiMode = "offline"
+                                offlineProgressText = "Qwen is loaded. Offline AI is ready."
+                                status = "OFFLINE AI READY"
+                                Toast.makeText(this@MainActivity, "Qwen offline AI is ready.", Toast.LENGTH_LONG).show()
+                            }.onFailure { error ->
+                                offlineProgressText = "Qwen setup failed: ${error.message ?: "Unknown error"}"
+                                status = "OFFLINE AI ERROR"
+                                Toast.makeText(this@MainActivity, offlineProgressText, Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                ) ?: run {
+                    offlineLoading = false
+                    offlineProgressText = "Offline engine is unavailable."
+                }
+            }
 
             fun submitCommand(rawCommand: String) {
                 val command = rawCommand.trim()
@@ -359,17 +400,24 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 isLoading = true
                 setOrbState(WakeWordService.STATE_THINKING)
 
-                askJarvis(updatedMessages.takeLast(12)) { result ->
+                val handleAiResult: (Result<String>) -> Unit = { result ->
                     isLoading = false
                     result.onSuccess { reply ->
                         messages = messages + ("JARVIS" to reply)
-                        status = "AI RESPONSE READY"
+                        status = if (aiMode == "offline") "OFFLINE AI RESPONSE READY" else "AI RESPONSE READY"
                         speak(reply, language)
                     }.onFailure { error ->
                         messages = messages + ("JARVIS" to ("Sorry, Sir. " + (error.message ?: "Connection failed.")))
-                        status = "CONNECTION ERROR"
+                        status = "AI ERROR"
                         setOrbState(WakeWordService.STATE_IDLE)
                     }
+                }
+                if (BuildConfig.FLAVOR == "jarvis" && aiMode == "offline") {
+                    offlineQwen?.send(command) { result ->
+                        runOnUiThread { handleAiResult(result) }
+                    } ?: handleAiResult(Result.failure(IllegalStateException("Offline Qwen is unavailable.")))
+                } else {
+                    askJarvis(updatedMessages.takeLast(12), callback = handleAiResult)
                 }
             }
 
@@ -435,6 +483,33 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             LanguageChip("मराठी", "mr-IN", language) { language = it }
                         }
                         Spacer(Modifier.height(18.dp))
+                        if (BuildConfig.FLAVOR == "jarvis") {
+                            Card(Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = Panel),
+                                shape = RoundedCornerShape(14.dp)) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text("AI CONNECTION MODE", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Spacer(Modifier.height(8.dp))
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedButton(
+                                            onClick = { aiMode = "online"; status = "ONLINE AI SELECTED" },
+                                            modifier = Modifier.weight(1f)
+                                        ) { Text(if (aiMode == "online") "✓ ONLINE AI" else "ONLINE AI") }
+                                        Button(
+                                            onClick = { if (offlineReady) { aiMode = "offline"; status = "OFFLINE AI SELECTED" } else prepareOfflineQwen() },
+                                            enabled = !offlineLoading,
+                                            modifier = Modifier.weight(1f)
+                                        ) { Text(if (offlineReady && aiMode == "offline") "✓ OFFLINE AI" else if (offlineReady) "OFFLINE AI" else "SET UP QWEN") }
+                                    }
+                                    Text(offlineProgressText, color = Muted, fontSize = 11.sp)
+                                    if (offlineLoading) {
+                                        Spacer(Modifier.height(6.dp))
+                                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(12.dp))
+                        }
                         Card(Modifier.fillMaxWidth(),
                             colors = CardDefaults.cardColors(containerColor = Panel),
                             shape = RoundedCornerShape(16.dp)) {
@@ -1533,6 +1608,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             track.release()
         }
         startupAudioTrack = null
+        offlineQwen?.close()
+        offlineQwen = null
         super.onDestroy()
     }
 }
