@@ -473,7 +473,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             return "Deactivation commands sent to ${results.joinToString(", ")}."
         }
 
-        val broadcast = Regex("^(?:tell|ask|command)\\s+(?:all|all assistants|everyone)\\s+(?:to\\s+)?(.+)$", RegexOption.IGNORE_CASE)
+        val broadcast = Regex("^(?:tell|ask|command)\\s+(?:all assistants|all|everyone)\\s+(?:to\\s+)?(.+)$", RegexOption.IGNORE_CASE)
             .find(normalized)
             ?: Regex("^(?:broadcast)\\s+(.+)$", RegexOption.IGNORE_CASE).find(normalized)
         if (broadcast != null) {
