@@ -831,12 +831,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 runOnUiThread {
                     if (!isFinishing && ttsReady) {
                         val greeting = when (BuildConfig.FLAVOR) {
-                            "ultron" -> "Welcome back. I am ULTRON. Systems are online. Your commands will be executed."
+                            "ultron" -> "Hi Boss, मैं आपकी क्या मदद करूँ?"
                             "maya" -> "Hello my sweet boss. I love you."
-                            "bijli" -> "I am BIJLI. What can I do for my lovely boss?"
-                            else -> "Welcome back. I am JARVIS. Systems are online. I am always watching... and always listening."
+                            "bijli" -> "क्या बॉस, नाराज़ हो क्या?"
+                            else -> "क्या बात है बॉस, आज आपकी सेवा में बंदा हाज़िर है।"
                         }
-                        speak(greeting, languageTag)
+                        val greetingLanguage = if (BuildConfig.FLAVOR == "maya") languageTag else "hi-IN"
+                        speak(greeting, greetingLanguage)
                     }
                 }
             }.start()
