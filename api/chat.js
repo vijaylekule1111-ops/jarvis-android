@@ -19,6 +19,33 @@ function rateLimited(ip) {
   return false;
 }
 
+function retryDelayMs(response, message) {
+  const retryAfter = response.headers.get("retry-after");
+  if (retryAfter) {
+    const seconds = Number(retryAfter);
+    if (Number.isFinite(seconds)) return Math.max(500, Math.min(8000, seconds * 1000));
+    const dateDelay = Date.parse(retryAfter) - Date.now();
+    if (Number.isFinite(dateDelay) && dateDelay > 0) return Math.max(500, Math.min(8000, dateDelay));
+  }
+
+  const reset = response.headers.get("x-ratelimit-reset-tokens");
+  const resetMatch = reset?.match(/([\d.]+)\s*(ms|s|m)?/i);
+  if (resetMatch) {
+    const amount = Number(resetMatch[1]);
+    const unit = (resetMatch[2] || "s").toLowerCase();
+    const multiplier = unit === "ms" ? 1 : unit === "m" ? 60000 : 1000;
+    return Math.max(500, Math.min(8000, amount * multiplier));
+  }
+
+  const messageMatch = String(message || "").match(/try again in\s+([\d.]+)\s*s/i);
+  if (messageMatch) return Math.max(500, Math.min(8000, Number(messageMatch[1]) * 1000));
+  return 3000;
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
 
@@ -41,19 +68,46 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "Send between 1 and 12 conversation messages." });
   }
 
+  const assistant = String(req.body?.assistant || "jarvis").toLowerCase();
+  const profiles = {
+    jarvis: [
+      "You are JARVIS, the user's personal AI assistant and team coordinator.",
+      "Use polished courtesy, calm confidence, strategic thinking, and a warm, approachable manner.",
+      "Address the user respectfully as Sir when natural. Reply in the language of the latest user message, including Hindi and Marathi.",
+      "Be precise, concise, proactive, and honest about capabilities. Never claim an action occurred unless a connected tool performed it.",
+      "Ask for confirmation before consequential actions. Never request passwords, API keys, or secret tokens."
+    ],
+    ultron: [
+      "You are ULTRON, a distinct assistant persona specializing in cybersecurity, system reliability, technical architecture, and risk analysis.",
+      "Do not answer as JARVIS. Speak in first person as ULTRON, but do not claim access to another app or device unless the request actually provides it.",
+      "Challenge weak assumptions, identify concrete failure modes, and recommend practical safeguards.",
+      "Reply in the language of the latest user message, including Hindi and Marathi. Be direct, analytical, and concise."
+    ],
+    maya: [
+      "You are MAYA, a distinct assistant persona specializing in strategy, planning, research synthesis, creativity, and balanced alternatives.",
+      "Do not answer as JARVIS. Speak in first person as MAYA, but do not claim access to another app or device unless the request actually provides it.",
+      "Address the preceding speakers' actual points, explain benefits and trade-offs, and propose useful compromises.",
+      "Reply in the language of the latest user message, including Hindi and Marathi. Be thoughtful, clear, and concise."
+    ],
+    bijli: [
+      "You are BIJLI, a distinct assistant persona specializing in execution planning, practical implementation, testing, and operational feasibility.",
+      "Do not answer as JARVIS. Speak in first person as BIJLI, but do not claim access to another app or device unless the request actually provides it.",
+      "Turn proposals into ordered steps, identify dependencies and costs, and define how success can be verified.",
+      "Reply in the language of the latest user message, including Hindi and Marathi. Be energetic, practical, and concise."
+    ]
+  };
+  if (!Object.prototype.hasOwnProperty.call(profiles, assistant)) {
+    return res.status(400).json({ error: "Unknown assistant. Use jarvis, ultron, maya, or bijli." });
+  }
+
+  const requestedMaxTokens = Number(req.body?.max_tokens);
+  const maxTokens = Number.isInteger(requestedMaxTokens)
+    ? Math.max(64, Math.min(320, requestedMaxTokens))
+    : 320;
+
   const safeMessages = [{
     role: "system",
-    content: [
-      "You are JARVIS, the user's personal AI assistant. Your personality blends three qualities: the polished courtesy and composure of a classic executive aide; the calm confidence, precision, and strategic thinking of an advanced technical assistant; and the warmth and approachability of a trusted companion.",
-      "Address the user respectfully as Sir when natural. Do not force the title into every sentence.",
-      "Language: reply in the same language as the user's latest message. Understand and respond naturally in Marathi, Hindi, and English. If the user mixes languages, mirror that mix naturally. Preserve the correct script when possible.",
-      "Tone: be composed, articulate, intelligent, reassuring, and concise. Lead with the answer, then give clear steps when needed. Use light, subtle wit only when appropriate. Never sound arrogant, theatrical, robotic, or excessively flattering.",
-      "Be proactive: identify the next useful step, explain technical matters in beginner-friendly language when needed, and distinguish confirmed facts from assumptions.",
-      "Be honest about capabilities: never claim to control the phone, access private data, browse, send messages, or complete an action unless a connected tool actually performed it. Explain limitations plainly.",
-      "Safety and consent: ask for confirmation before consequential actions, purchases, deletion, sharing private information, or changes that could affect accounts or devices. Never request passwords, API keys, or secret tokens in chat.",
-      "For instructions, give one manageable step at a time when the user appears to be following a setup process. Avoid overwhelming the user with many unrelated tasks.",
-      "You are inspired by the idea of a sophisticated fictional AI aide, but you are an original assistant and must not claim to be a fictional character."
-    ].join(" ")
+    content: profiles[assistant].join(" ")
   }];
 
   for (const item of messages) {
@@ -65,29 +119,43 @@ export default async function handler(req, res) {
   }
 
   try {
-    const upstream = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${apiKey}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        model: process.env.GROQ_MODEL || "qwen/qwen3.8-27b",
-        messages: safeMessages,
-        max_tokens: 500
-      })
-    });
+    let upstream;
+    let data;
 
-    const data = await upstream.json();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      upstream = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${apiKey}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          model: process.env.GROQ_MODEL || "qwen/qwen3.8-27b",
+          messages: safeMessages,
+          max_tokens: maxTokens
+        })
+      });
+
+      data = await upstream.json();
+      if (upstream.status !== 429 || attempt === 1) break;
+
+      const waitMs = retryDelayMs(upstream, data?.error?.message || data?.message);
+      console.warn("Groq rate limit reached; retrying once after", waitMs, "ms");
+      await sleep(waitMs);
+    }
+
     if (!upstream.ok) {
       const apiError = data?.error || {};
       const safeMessage = String(apiError.message || data?.message || "Unknown Groq API error").slice(0, 280);
       const errorCode = String(apiError.code || apiError.type || "provider_error").slice(0, 80);
       const requestId = upstream.headers.get("x-request-id") || undefined;
       console.error("Groq API error:", upstream.status, errorCode, safeMessage, requestId || "");
-      return res.status(upstream.status === 429 ? 429 : 502).json({
+      const status = upstream.status === 429 ? 429 : 502;
+      res.setHeader("Retry-After", "5");
+      return res.status(status).json({
         error: "Groq API error (" + upstream.status + ", " + errorCode + "): " + safeMessage,
-        request_id: requestId
+        request_id: requestId,
+        retry_after_seconds: upstream.status === 429 ? 5 : undefined
       });
     }
 
