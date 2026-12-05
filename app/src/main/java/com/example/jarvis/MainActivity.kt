@@ -941,14 +941,16 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val target = delegated.groupValues[1].lowercase(Locale.ROOT)
         val forwarded = delegated.groupValues[2].trim()
         if (forwarded.isBlank()) return null
-        if (!prefs.getBoolean(target, false)) {
-            return "$target is inactive. Say activate $target first, Sir."
-        }
+        // Do not treat a missing local preference flag as proof that the assistant
+        // is inactive: the user may have opened that assistant directly. Attempt
+        // the explicit inter-app launch and command delivery instead.
         return try {
             sendAssistantCommand(assistants.getValue(target), target, forwarded)
-            "Command sent to $target: $forwarded."
+            prefs.edit().putBoolean(target, true).apply()
+            "Connected to $target and sent the command: $forwarded."
         } catch (_: Exception) {
-            "I could not send that command to $target, Sir."
+            prefs.edit().putBoolean(target, false).apply()
+            "I could not reach $target. Please open its app once and try again, Sir."
         }
     }
 
