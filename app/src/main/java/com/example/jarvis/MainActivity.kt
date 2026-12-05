@@ -209,9 +209,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
                 val meetingCommand = command.lowercase(Locale.ROOT)
                     .replace(Regex("^[\\s,]*(?:hey\\s+)?jarvis[\\s,:-]*"), "").trim()
-                val hindiTeamCommand = Regex(
-                    "^(?:(?:टीम|सभी असिस्टेंट|चारों असिस्टेंट).{0,35}(?:बातचीत|चर्चा|काउंसिल|मीटिंग|बहस).{0,25}(?:शुरू|करो|करें)|(?:बातचीत|चर्चा|काउंसिल|मीटिंग|बहस) शुरू करो)(?:[।.!,:\\\\s].*)?$"
-                ).matches(meetingCommand)
+                val hindiTeamCommand =
+                    Regex("(?=.*(?:ultron|maya|bijli|टीम|सभी असिस्टेंट|चारों असिस्टेंट))(?=.*(?:बातचीत|चर्चा|काउंसिल|मीटिंग|बहस|बुलाओ|शामिल))(?=.*(?:शुरू|करो|करें|बुलाओ|शामिल)).+", RegexOption.IGNORE_CASE)
+                        .containsMatchIn(meetingCommand) ||
+                    Regex("^(?:बातचीत|चर्चा|काउंसिल|मीटिंग|बहस)\\s+शुरू\\s+करो.*$", RegexOption.IGNORE_CASE)
+                        .containsMatchIn(meetingCommand)
                 val councilTopic = Regex("^(?:start team council|team council|team council about|council about)\\s+(.+)$", RegexOption.IGNORE_CASE)
                     .find(meetingCommand)?.groupValues?.get(1)?.trim()
                     ?: if (hindiTeamCommand) {
