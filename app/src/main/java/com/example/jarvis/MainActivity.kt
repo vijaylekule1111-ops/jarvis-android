@@ -32,6 +32,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.*
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -257,11 +262,24 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 }
             }
 
+            val accent = when (BuildConfig.FLAVOR) {
+                "maya" -> Color(0xFFFF7138)
+                "bijli" -> Color(0xFF58DFFF)
+                "ultron" -> Color(0xFFFF4545)
+                else -> Cyan
+            }
+            val screenBackground = when (BuildConfig.FLAVOR) {
+                "maya" -> Color(0xFF160704)
+                "bijli" -> Color(0xFF030A20)
+                else -> Navy
+            }
             MaterialTheme(colorScheme = darkColorScheme(
-                primary = Cyan, background = Navy, surface = Panel,
+                primary = accent, background = screenBackground, surface = Panel,
                 onBackground = Color.White, onSurface = Color.White
             )) {
-                Surface(Modifier.fillMaxSize(), color = Navy) {
+                Surface(Modifier.fillMaxSize(), color = screenBackground) {
+                    Box(Modifier.fillMaxSize()) {
+                    EnergyBackdrop(BuildConfig.FLAVOR)
                     Column(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
@@ -274,10 +292,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Text(when (BuildConfig.FLAVOR) { "ultron" -> "AUTONOMOUS COMMAND INTERFACE"; "maya" -> "MAYA PERSONAL ASSISTANT"; "bijli" -> "BIJLI PERSONAL ASSISTANT"; else -> "PERSONAL AI INTERFACE" }, color = Muted, fontSize = 10.sp,
                             letterSpacing = 3.sp)
                         Spacer(Modifier.height(24.dp))
-                        Reactor()
+                        Reactor(BuildConfig.FLAVOR)
                         Text(when (BuildConfig.FLAVOR) { "ultron" -> "ULTRON IS ONLINE"; "maya" -> "HELLO, MY SWEET BOSS"; "bijli" -> "BIJLI IS HERE FOR YOU"; else -> "I AM ONLINE, BOSS" }, color = Color.White, fontSize = 17.sp)
                         Spacer(Modifier.height(5.dp))
-                        Text(status, color = Cyan, fontSize = 11.sp, letterSpacing = 2.sp)
+                        Text(status, color = accent, fontSize = 11.sp, letterSpacing = 2.sp)
                         Spacer(Modifier.height(20.dp))
                         Text(if (BuildConfig.FLAVOR == "ultron") "COMMAND LANGUAGE" else "VOICE LANGUAGE", color = Muted, fontSize = 11.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -380,6 +398,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         ) { Text("READ RECENT NOTIFICATIONS") }
                         Spacer(Modifier.height(16.dp))
                         Text(if (BuildConfig.FLAVOR == "ultron") { if (isLoading) "ULTRON • PROCESSING" else "ULTRON • COMMAND SYSTEM" } else { if (isLoading) "JARVIS AI • PROCESSING" else "JARVIS AI • SECURE CLOUD CONNECTION" }, color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
+                    }
                     }
                 }
             }
@@ -851,24 +870,73 @@ private fun LanguageChip(label: String, tag: String, selected: String, onSelect:
 }
 
 @Composable
-private fun Reactor() {
-    Box(Modifier.size(210.dp), contentAlignment = Alignment.Center) {
+private fun EnergyBackdrop(flavor: String) {
+    val core = when (flavor) {
+        "maya" -> Color(0xFFFF4B18)
+        "bijli" -> Color(0xFF24CFFF)
+        else -> Color(0xFF173B62)
+    }
+    val outer = when (flavor) {
+        "maya" -> Color(0xFF7D1608)
+        "bijli" -> Color(0xFF3126A5)
+        else -> Color(0xFF10243B)
+    }
+    val pulse = rememberInfiniteTransition()
+    val expansion by pulse.animateFloat(
+        initialValue = 0.12f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2400), RepeatMode.Restart)
+    )
+    Canvas(Modifier.fillMaxSize()) {
+        val c = center
+        val maxRadius = size.maxDimension * 0.78f
+        drawCircle(outer.copy(alpha = 0.13f), maxRadius * 0.72f, c)
+        drawCircle(core.copy(alpha = 0.12f), maxRadius * 0.38f, c)
+        drawCircle(core.copy(alpha = (1f - expansion) * 0.32f), maxRadius * expansion, c,
+            style = Stroke(2.dp.toPx()))
+        if (flavor == "maya") {
+            for (i in 0..8) {
+                val angle = i * (Math.PI / 4.5)
+                val start = Offset(c.x + kotlin.math.cos(angle).toFloat() * 32f, c.y + kotlin.math.sin(angle).toFloat() * 32f)
+                val end = Offset(c.x + kotlin.math.cos(angle).toFloat() * maxRadius * 0.9f, c.y + kotlin.math.sin(angle).toFloat() * maxRadius * 0.9f)
+                drawLine(core.copy(alpha = 0.13f), start, end, strokeWidth = 2.dp.toPx())
+            }
+        } else if (flavor == "bijli") {
+            for (i in 0..10) {
+                val x = size.width * (i / 10f)
+                drawLine(core.copy(alpha = 0.10f), Offset(x, 0f), Offset(c.x + (x - c.x) * 0.15f, c.y), strokeWidth = 1.dp.toPx())
+            }
+        }
+    }
+}
+
+@Composable
+private fun Reactor(flavor: String) {
+    val core = when (flavor) {
+        "maya" -> Color(0xFFFF7138)
+        "bijli" -> Color(0xFF58DFFF)
+        "ultron" -> Color(0xFFFF4545)
+        else -> Cyan
+    }
+    val symbol = when (flavor) { "maya" -> "अ"; "bijli" -> "⚡"; "ultron" -> "U"; else -> "J" }
+    val label = when (flavor) { "maya" -> "AGNI CORE"; "bijli" -> "LIGHTNING CORE"; else -> "CORE" }
+    Box(Modifier.size(230.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val c = center
-            listOf(94f, 79f, 64f, 48f).forEachIndexed { i, radius ->
-                drawCircle(Cyan.copy(alpha = 0.28f + i * 0.13f), radius, c,
+            listOf(104f, 88f, 70f, 50f).forEachIndexed { i, radius ->
+                drawCircle(core.copy(alpha = 0.24f + i * 0.12f), radius, c,
                     style = Stroke(if (i == 1) 3.dp.toPx() else 1.5.dp.toPx()))
             }
-            drawArc(Cyan, -35f, 95f, false,
-                topLeft = Offset(c.x - 94f, c.y - 94f),
-                size = androidx.compose.ui.geometry.Size(188f, 188f),
+            drawArc(core, -35f, 95f, false,
+                topLeft = Offset(c.x - 104f, c.y - 104f),
+                size = androidx.compose.ui.geometry.Size(208f, 208f),
                 style = Stroke(4.dp.toPx(), cap = StrokeCap.Round))
-            drawCircle(Cyan.copy(alpha = 0.18f), 36f, c)
-            drawCircle(Cyan, 7f, c)
+            drawCircle(core.copy(alpha = 0.22f), 39f, c)
+            drawCircle(core, 7f, c)
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("J", color = Color.White, fontSize = 54.sp, fontWeight = FontWeight.Light)
-            Text("CORE", color = Cyan, fontSize = 9.sp, letterSpacing = 3.sp)
+            Text(symbol, color = Color.White, fontSize = 54.sp, fontWeight = FontWeight.Light)
+            Text(label, color = core, fontSize = 9.sp, letterSpacing = 2.sp)
         }
     }
 }
