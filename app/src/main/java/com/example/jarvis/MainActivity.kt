@@ -202,6 +202,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
                 val meetingCommand = command.lowercase(Locale.ROOT)
                     .replace(Regex("^[\\s,]*(?:hey\\s+)?jarvis[\\s,:-]*"), "").trim()
+                val debateTopic = Regex("^(?:team debate|debate with team|team debate about)\\s+(.+)$", RegexOption.IGNORE_CASE)
+                    .find(meetingCommand)?.groupValues?.get(1)?.trim()
+                if (BuildConfig.FLAVOR == "jarvis" && !debateTopic.isNullOrBlank()) {
+                    messages = messages + ("YOU" to command) + ("JARVIS" to "I'll bring the team together for a debate about: $debateTopic")
+                    input = ""
+                    status = "AI TEAM DEBATE"
+                    startSmartTeamDebate(debateTopic, language)
+                    return
+                }
                 val discussionTopic = Regex("^(?:team discuss|discuss with team|team conversation about|team talk about)\\s+(.+)$", RegexOption.IGNORE_CASE)
                     .find(meetingCommand)?.groupValues?.get(1)?.trim()
                 if (BuildConfig.FLAVOR == "jarvis" && !discussionTopic.isNullOrBlank()) {
@@ -510,6 +519,57 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 speakTeamTurn(script.toString(), 0)
             }.onFailure {
                 Toast.makeText(this, "I couldn't generate the team discussion. Check the internet connection and try again.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun startSmartTeamDebate(topic: String, language: String) {
+        val languageName = when (language) {
+            "hi-IN" -> "Hindi"
+            "mr-IN" -> "Marathi"
+            else -> "English"
+        }
+        val prompt = """
+            Hold a lively but respectful practical team debate about: $topic
+            Produce exactly eight lines in this exact order, one or two short sentences per line:
+            JARVIS: State the question and a proposed approach.
+            ULTRON: Challenge a specific part of JARVIS's approach with a risk or counterargument.
+            MAYA: Respond directly to ULTRON and offer a balanced alternative.
+            BIJLI: Challenge or test MAYA's alternative with a practical execution concern.
+            ULTRON: Reply to BIJLI and refine the risk analysis.
+            MAYA: Respond to ULTRON with a practical compromise.
+            BIJLI: Explain how the compromise could be carried out or tested.
+            JARVIS: Give the team's final decision, including one clear next step.
+            Each line must contain only that speaker's dialogue after the label.
+            Make the speakers refer to the previous arguments so this feels like a real debate.
+            Do not add a title, bullets, markdown, blank lines, or extra commentary.
+            Write all dialogue in $languageName.
+        """.trimIndent()
+        askJarvis(listOf("YOU" to prompt)) { result ->
+            result.onSuccess { reply ->
+                val pattern = Regex("^\\s*(JARVIS|ULTRON|MAYA|BIJLI)\\s*[:：-]\\s*(.+?)\\s*$",
+                    setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
+                val turnsFound = pattern.findAll(reply).map {
+                    it.groupValues[1].uppercase(Locale.ROOT) to it.groupValues[2].trim()
+                }.toList()
+                val expected = listOf("JARVIS", "ULTRON", "MAYA", "BIJLI", "ULTRON", "MAYA", "BIJLI", "JARVIS")
+                if (turnsFound.size != expected.size || turnsFound.indices.any { turnsFound[it].first != expected[it] }) {
+                    Toast.makeText(this, "The AI debate format was incomplete. Please try again.", Toast.LENGTH_LONG).show()
+                    return@onSuccess
+                }
+                val packageFor = mapOf(
+                    "JARVIS" to "com.example.jarvis",
+                    "ULTRON" to "com.example.ultron",
+                    "MAYA" to "com.example.maya",
+                    "BIJLI" to "com.example.bijli"
+                )
+                val script = JSONArray()
+                turnsFound.forEach { (speaker, line) ->
+                    script.put(JSONObject().put("package", packageFor.getValue(speaker)).put("line", line))
+                }
+                speakTeamTurn(script.toString(), 0)
+            }.onFailure {
+                Toast.makeText(this, "I couldn't generate the team debate. Check the internet connection and try again.", Toast.LENGTH_LONG).show()
             }
         }
     }
