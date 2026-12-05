@@ -179,6 +179,27 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 val command = rawCommand.trim()
                 if (command.isBlank() || isLoading) return
 
+                // Task-result messages travel BIJLI -> MAYA -> JARVIS.
+                if (command.startsWith("__TASK_RESULT__:", ignoreCase = true)) {
+                    val report = command.removePrefix("__TASK_RESULT__:")
+                    messages = messages + ("TEAM REPORT" to report)
+                    input = ""
+                    status = "TASK RESULT RECEIVED"
+                    if (BuildConfig.FLAVOR == "maya") {
+                        try {
+                            sendAssistantCommand("com.example.jarvis", "jarvis", "__TASK_RESULT__:$report")
+                            speak("Boss, BIJLI has reported back. $report", language)
+                        } catch (_: Exception) {
+                            speak("Boss, BIJLI reported: $report", language)
+                        }
+                    } else if (BuildConfig.FLAVOR == "jarvis") {
+                        speak("Boss, MAYA has relayed BIJLI's report. $report", language)
+                    } else {
+                        speak(report, language)
+                    }
+                    return
+                }
+
                 val meetingCommand = command.lowercase(Locale.ROOT)
                     .replace(Regex("^[\\s,]*(?:hey\\s+)?jarvis[\\s,:-]*"), "").trim()
                 if (BuildConfig.FLAVOR == "jarvis" &&
@@ -241,6 +262,17 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     input = ""
                     status = "ANDROID APP ACTION"
                     speak(appReply, language)
+                    if (BuildConfig.FLAVOR == "bijli") {
+                        val outcome = if (appReply.startsWith("Opening ", ignoreCase = true)) "SUCCESS" else "FAILED"
+                        val report = "BIJLI $outcome: $appReply"
+                        android.os.Handler(mainLooper).postDelayed({
+                            try {
+                                sendAssistantCommand("com.example.maya", "maya", "__TASK_RESULT__:$report")
+                            } catch (_: Exception) {
+                                Toast.makeText(this@MainActivity, "Could not report the task result to MAYA.", Toast.LENGTH_LONG).show()
+                            }
+                        }, 900L)
+                    }
                     return
                 }
 
