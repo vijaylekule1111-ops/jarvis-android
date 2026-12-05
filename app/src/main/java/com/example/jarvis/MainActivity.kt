@@ -12,6 +12,9 @@ import android.provider.MediaStore
 import android.content.pm.PackageManager
 import android.provider.ContactsContract
 import android.os.Bundle
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
 import android.os.Build
 import android.widget.Toast
 import android.media.AudioAttributes
@@ -26,6 +29,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +47,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
@@ -158,6 +164,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             var input by remember { mutableStateOf("") }
             var status by remember { mutableStateOf("SYSTEM STANDBY") }
             var isLoading by remember { mutableStateOf(false) }
+            var generatedDesign by remember { mutableStateOf<Bitmap?>(null) }
             var messages by remember {
                 val assistantName = when (BuildConfig.FLAVOR) {
                     "ultron" -> "ULTRON"
@@ -235,6 +242,30 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     input = ""
                     status = "TEAM MEETING"
                     startTeamMeeting(language)
+                    return
+                }
+
+                val visualPrompt = extractVisualDesignPrompt(meetingCommand)
+                if (!visualPrompt.isNullOrBlank()) {
+                    messages = messages + ("YOU" to command) + ("JARVIS" to "I'll create a visual concept for: $visualPrompt")
+                    input = ""
+                    status = "VISUAL DESIGN GENERATION"
+                    isLoading = true
+                    generatedDesign = null
+                    generateVisualDesign(visualPrompt) { result ->
+                        isLoading = false
+                        result.onSuccess { bitmap ->
+                            generatedDesign = bitmap
+                            messages = messages + ("JARVIS" to "Your visual concept is ready. Review it below. This is a concept image, not a measured construction drawing.")
+                            status = "VISUAL DESIGN READY"
+                            speak("Your design is ready, Boss. Please review the concept on screen.", language)
+                        }.onFailure { error ->
+                            val message = error.message ?: "Image generation failed."
+                            messages = messages + ("JARVIS" to message)
+                            status = "DESIGN GENERATION ERROR"
+                            speak(message, language)
+                        }
+                    }
                     return
                 }
 
@@ -395,6 +426,27 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                         fontWeight = FontWeight.Bold)
                                     Text(text, color = Color.White, fontSize = 14.sp,
                                         modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
+                                }
+                            }
+                        }
+                        generatedDesign?.let { bitmap ->
+                            Spacer(Modifier.height(14.dp))
+                            Card(Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = Panel),
+                                shape = RoundedCornerShape(16.dp)) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text("VISUAL DESIGN STUDIO", color = Cyan, fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                                    Spacer(Modifier.height(8.dp))
+                                    Image(
+                                        bitmap = bitmap.asImageBitmap(),
+                                        contentDescription = "AI generated design concept",
+                                        modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+                                        contentScale = ContentScale.Fit
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    Text("Concept preview • Not a scale-accurate construction plan",
+                                        color = Muted, fontSize = 10.sp)
                                 }
                             }
                         }
@@ -1097,6 +1149,42 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun generateVisualDesign(prompt: String, callback: (Result<Bitmap>) -> Unit) {
+        Thread {
+            var connection: HttpURLConnection? = null
+            try {
+                val conn = URL("https://jarvis-android-sigma.vercel.app/api/design").openConnection() as HttpURLConnection
+                connection = conn
+                conn.requestMethod = "POST"
+                conn.connectTimeout = 20000
+                conn.readTimeout = 180000
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                conn.setRequestProperty("Accept", "application/json")
+                val body = JSONObject().put("prompt", prompt).toString()
+                conn.outputStream.use { output -> output.write(body.toByteArray(Charsets.UTF_8)) }
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val responseText = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val response = JSONObject(responseText)
+                if (code !in 200..299) {
+                    throw IllegalStateException(response.optString("error", "Image service HTTP " + code))
+                }
+                val encoded = response.optString("image_base64", "")
+                if (encoded.isBlank()) throw IllegalStateException("The image service returned no image.")
+                val bytes = Base64.decode(encoded, Base64.DEFAULT)
+                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    ?: throw IllegalStateException("The generated image could not be opened.")
+                runOnUiThread { callback(Result.success(bitmap)) }
+            } catch (error: Exception) {
+                val message = error.message ?: "Could not reach the image service."
+                runOnUiThread { callback(Result.failure(IllegalStateException(message))) }
+            } finally {
+                connection?.disconnect()
+            }
+        }.start()
+    }
+
     private fun askJarvis(conversation: List<Pair<String, String>>, callback: (Result<String>) -> Unit) {
         Thread {
             var connection: HttpURLConnection? = null
@@ -1364,6 +1452,17 @@ private fun Reactor(flavor: String) {
             Text(label, color = core, fontSize = 9.sp, letterSpacing = 2.sp)
         }
     }
+}
+
+private fun extractVisualDesignPrompt(command: String): String? {
+    val text = command.trim()
+    val patterns = listOf(
+        Regex("^(?:please\\s+)?(?:create|generate|draw|make|build)\\s+(?:(?:me|us)\\s+)?(?:(?:an?|the)\\s+)?(?:(?:3d|2d)\\s+)?(?:image|picture|diagram|flowchart|chart|floor\\s+plan|home\\s+design|house\\s+design|room\\s+design|interior\\s+design|exterior\\s+design|logo|poster|illustration|concept\\s+art|model|plan)\\s*(?:of|for|showing|about)?\\s*(.+)$", RegexOption.IGNORE_CASE),
+        Regex("^(?:please\\s+)?(?:show|find)\\s+me\\s+(?:an?\\s+)?(?:image|picture|diagram|illustration)\\s+(?:of|for)\\s+(.+)$", RegexOption.IGNORE_CASE),
+        Regex("^(?:please\\s+)?(?:design|plan|visualize)\\s+(?:a|an|the)?\\s*(.+)$", RegexOption.IGNORE_CASE)
+    )
+    return patterns.firstNotNullOfOrNull { it.find(text)?.groupValues?.get(1)?.trim() }
+        ?.takeIf { it.isNotBlank() }
 }
 
 private fun demoReply(command: String, language: String): String {
