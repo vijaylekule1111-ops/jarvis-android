@@ -36,13 +36,16 @@ android {
         versionCode = 1
         versionName = "0.1.0"
     }
-    // Debug variants use Android's automatically generated debug signing key.
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
+}
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
 }
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
@@ -52,7 +55,6 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.foundation:foundation")
-    // On-device Qwen inference (LiteRT-LM)
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.0")
     implementation("com.github.vijaylekule1111-ops:openwakeword-android:5fe0124273c1e3f1ca65a6d200df084a525a346e")
     debugImplementation("androidx.compose.ui:ui-tooling")
