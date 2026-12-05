@@ -18,6 +18,16 @@ android {
             applicationId = "com.example.ultron"
             resValue("string", "app_name", "ULTRON")
         }
+        create("maya") {
+            dimension = "assistant"
+            applicationId = "com.example.maya"
+            resValue("string", "app_name", "MAYA")
+        }
+        create("bijli") {
+            dimension = "assistant"
+            applicationId = "com.example.bijli"
+            resValue("string", "app_name", "BIJLI")
+        }
     }
     defaultConfig {
         applicationId = "com.example.jarvis"
