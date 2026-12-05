@@ -147,13 +147,34 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             var status by remember { mutableStateOf("SYSTEM STANDBY") }
             var isLoading by remember { mutableStateOf(false) }
             var messages by remember {
-                mutableStateOf(listOf((if (BuildConfig.FLAVOR == "ultron") "ULTRON" else "JARVIS") to (if (BuildConfig.FLAVOR == "ultron") "ULTRON systems online. Awaiting commands." else "Systems online, Sir. I am your starter assistant.")))
+                val assistantName = when (BuildConfig.FLAVOR) {
+                    "ultron" -> "ULTRON"
+                    "maya" -> "MAYA"
+                    "bijli" -> "BIJLI"
+                    else -> "JARVIS"
+                }
+                val initialMessage = when (BuildConfig.FLAVOR) {
+                    "ultron" -> "ULTRON systems online. Awaiting commands."
+                    "maya" -> "MAYA is online. Ready to call BIJLI."
+                    "bijli" -> "BIJLI is online. What can I do for my lovely boss?"
+                    else -> "Systems online, Sir. I am your starter assistant."
+                }
+                mutableStateOf(listOf(assistantName to initialMessage))
             }
             languageTag = language
 
             fun submitCommand(rawCommand: String) {
                 val command = rawCommand.trim()
                 if (command.isBlank() || isLoading) return
+
+                val mayaReply = handleMayaControlCommand(command)
+                if (mayaReply != null) {
+                    messages = messages + ("YOU" to command) + ("MAYA" to mayaReply)
+                    input = ""
+                    status = "BIJLI CONTROL"
+                    speak(mayaReply, language)
+                    return
+                }
 
                 val ultronReply = handleUltronControlCommand(command)
                 if (ultronReply != null) {
@@ -246,13 +267,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Spacer(Modifier.height(14.dp))
-                        Text(if (BuildConfig.FLAVOR == "ultron") "U.L.T.R.O.N." else "J.A.R.V.I.S.", color = if (BuildConfig.FLAVOR == "ultron") Color(0xFFFF4545) else Cyan, fontSize = 28.sp,
+                        val assistantTitle = when (BuildConfig.FLAVOR) { "ultron" -> "U.L.T.R.O.N."; "maya" -> "M.A.Y.A."; "bijli" -> "B.I.J.L.I."; else -> "J.A.R.V.I.S." }
+                        val assistantColor = when (BuildConfig.FLAVOR) { "ultron" -> Color(0xFFFF4545); "maya" -> Color(0xFFFF79B7); "bijli" -> Color(0xFFFFC857); else -> Cyan }
+                        Text(assistantTitle, color = assistantColor, fontSize = 28.sp,
                             fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
-                        Text(if (BuildConfig.FLAVOR == "ultron") "AUTONOMOUS COMMAND INTERFACE" else "PERSONAL AI INTERFACE", color = Muted, fontSize = 10.sp,
+                        Text(when (BuildConfig.FLAVOR) { "ultron" -> "AUTONOMOUS COMMAND INTERFACE"; "maya" -> "MAYA PERSONAL ASSISTANT"; "bijli" -> "BIJLI PERSONAL ASSISTANT"; else -> "PERSONAL AI INTERFACE" }, color = Muted, fontSize = 10.sp,
                             letterSpacing = 3.sp)
                         Spacer(Modifier.height(24.dp))
                         Reactor()
-                        Text(if (BuildConfig.FLAVOR == "ultron") "ULTRON IS ONLINE" else "I AM ONLINE, BOSS", color = Color.White, fontSize = 17.sp)
+                        Text(when (BuildConfig.FLAVOR) { "ultron" -> "ULTRON IS ONLINE"; "maya" -> "HELLO, MY SWEET BOSS"; "bijli" -> "BIJLI IS HERE FOR YOU"; else -> "I AM ONLINE, BOSS" }, color = Color.White, fontSize = 17.sp)
                         Spacer(Modifier.height(5.dp))
                         Text(status, color = Cyan, fontSize = 11.sp, letterSpacing = 2.sp)
                         Spacer(Modifier.height(20.dp))
@@ -363,8 +386,29 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun handleMayaControlCommand(command: String): String? {
+        if (BuildConfig.FLAVOR != "maya") return null
+        val normalized = command.trim().lowercase(Locale.ROOT)
+        val callsBijli = normalized.contains("बिजली") &&
+            (normalized.contains("बोलाव") || normalized.contains("बुलाओ") ||
+             normalized.contains("ला") || normalized.contains("open") || normalized.contains("call")) ||
+            normalized in listOf("open bijli", "launch bijli", "call bijli", "bijli ko bulao", "bijli ko bulao maya")
+        if (!callsBijli) return null
+        val launch = packageManager.getLaunchIntentForPackage("com.example.bijli")
+            ?: return "Boss, BIJLI is not installed yet. Please install BIJLI first."
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        android.os.Handler(mainLooper).postDelayed({
+            if (!isFinishing) {
+                try { startActivity(launch) } catch (_: Exception) {
+                    Toast.makeText(this, "Could not open BIJLI.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }, 2600L)
+        return "Bijli ke paas thodi der hi rukna, baad mein mere paas hi aana, mere boss."
+    }
+
     private fun handleUltronControlCommand(command: String): String? {
-        if (BuildConfig.FLAVOR == "ultron") return null
+        if (BuildConfig.FLAVOR != "jarvis") return null
         val text = command.trim()
         // Accept natural spoken forms such as "JARVIS, activate ULTRON".
         val normalized = text.replace(Regex("^[\\s,]*(?:hey\\s+)?jarvis[\\s,:-]*", RegexOption.IGNORE_CASE), "").trim()
@@ -676,7 +720,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 try { Thread.sleep(4900L) } catch (_: InterruptedException) { }
                 runOnUiThread {
                     if (!isFinishing && ttsReady) {
-                        speak(if (BuildConfig.FLAVOR == "ultron") "Welcome back. I am ULTRON. Systems are online. Your commands will be executed." else "Welcome back. I am JARVIS. Systems are online. I am always watching... and always listening.", languageTag)
+                        val greeting = when (BuildConfig.FLAVOR) {
+                            "ultron" -> "Welcome back. I am ULTRON. Systems are online. Your commands will be executed."
+                            "maya" -> "Hello my sweet boss. I love you."
+                            "bijli" -> "I am BIJLI. What can I do for my lovely boss?"
+                            else -> "Welcome back. I am JARVIS. Systems are online. I am always watching... and always listening."
+                        }
+                        speak(greeting, languageTag)
                     }
                 }
             }.start()
@@ -771,14 +821,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         if (result == TextToSpeech.LANG_MISSING_DATA ||
             result == TextToSpeech.LANG_NOT_SUPPORTED) tts?.setLanguage(Locale.US)
 
-        // ULTRON uses a much lower, slower delivery for a monstrous effect.
-        // JARVIS keeps its existing voice settings. Timbre still depends on the installed Android TTS engine.
-        if (BuildConfig.FLAVOR == "ultron") {
-            tts?.setPitch(0.32f)
-            tts?.setSpeechRate(0.66f)
-        } else {
-            tts?.setPitch(0.55f)
-            tts?.setSpeechRate(0.78f)
+        // Character-specific TTS delivery. Actual timbre depends on the installed Android voice.
+        when (BuildConfig.FLAVOR) {
+            "ultron" -> { tts?.setPitch(0.32f); tts?.setSpeechRate(0.66f) }
+            "maya" -> { tts?.setPitch(1.12f); tts?.setSpeechRate(0.94f) }
+            "bijli" -> { tts?.setPitch(1.22f); tts?.setSpeechRate(0.98f) }
+            else -> { tts?.setPitch(0.55f); tts?.setSpeechRate(0.78f) }
         }
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis-reply")
     }
