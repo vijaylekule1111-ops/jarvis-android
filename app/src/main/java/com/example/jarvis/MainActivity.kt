@@ -218,7 +218,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         "ULTRON, MAYA और BIJLI के साथ टीम सहयोग, एक-दूसरे के जवाबों पर प्रतिक्रिया, सवाल और जरूरत पड़ने पर असहमति"
                     } else null
                 if (BuildConfig.FLAVOR == "jarvis" && !councilTopic.isNullOrBlank()) {
-                    val councilLanguage = if (meetingCommand.any { it in '\\u0900'..'\\u097F' }) "hi-IN" else language
+                    val councilLanguage = if (meetingCommand.any { it in '\u0900'..'\u097F' }) "hi-IN" else language
                     messages = messages + ("YOU" to command) + ("JARVIS" to "टीम चर्चा शुरू कर रहा हूँ। सभी assistant एक-एक करके अपनी राय देंगे।")
                     input = ""
                     status = "INTELLIGENT TEAM COUNCIL"
