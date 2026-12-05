@@ -590,46 +590,83 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             "mr-IN" -> "Marathi"
             else -> "English"
         }
+        // Each assistant gets a separate AI request and receives the earlier speakers'
+        // actual responses as context, so later turns can agree, disagree, and refine.
+        requestCouncilTurn(
+            topic = topic,
+            languageName = languageName,
+            index = 0,
+            transcript = emptyList(),
+            script = JSONArray()
+        )
+    }
+
+    private fun requestCouncilTurn(
+        topic: String,
+        languageName: String,
+        index: Int,
+        transcript: List<Pair<String, String>>,
+        script: JSONArray
+    ) {
+        val speakers = listOf("JARVIS", "ULTRON", "MAYA", "BIJLI", "JARVIS")
+        val packageFor = mapOf(
+            "JARVIS" to "com.example.jarvis",
+            "ULTRON" to "com.example.ultron",
+            "MAYA" to "com.example.maya",
+            "BIJLI" to "com.example.bijli"
+        )
+        if (index !in speakers.indices) {
+            speakTeamTurn(script.toString(), 0)
+            return
+        }
+
+        val speaker = speakers[index]
+        val roleInstruction = when (index) {
+            0 -> "Frame the problem, state a preliminary approach, and identify what the team should examine."
+            1 -> "Act as ULTRON, the security and reliability specialist. Directly evaluate JARVIS's proposal, identify a concrete risk, and suggest a mitigation."
+            2 -> "Act as MAYA, the strategy specialist. Respond directly to ULTRON's concern and JARVIS's proposal; balance user needs, benefits, and trade-offs."
+            3 -> "Act as BIJLI, the execution specialist. Respond to MAYA's recommendation and identify practical steps, dependencies, and how to verify success."
+            else -> "Act as JARVIS. Refer to the actual points raised by ULTRON, MAYA, and BIJLI, resolve any disagreement, and give one prioritized decision with a clear first step."
+        }
+        val previous = if (transcript.isEmpty()) {
+            "No one has spoken yet."
+        } else {
+            transcript.joinToString("\n") { (name, line) -> "$name: $line" }
+        }
         val prompt = """
-            Convene an intelligent team council to solve this problem: $topic
-            Produce exactly five labelled lines in this exact order, one or two concise, useful sentences per line:
-            JARVIS: Briefly frame the problem and assign the council roles.
-            ULTRON: Give an independent security, reliability, and risk assessment. Identify the most important concern.
-            MAYA: Give an independent strategic recommendation, balancing benefits, user needs, and trade-offs.
-            BIJLI: Give an independent practical execution plan with concrete first steps and a simple way to verify results.
-            JARVIS: Synthesize the three contributions, resolve disagreements, and give one prioritized action plan with a clear first step.
-            Each line must contain only that speaker's dialogue after the label.
-            The three specialists must provide distinct recommendations and must not merely repeat each other.
-            JARVIS's final line must integrate ULTRON, MAYA, and BIJLI rather than inventing unsupported facts.
-            Do not claim to have changed device settings or performed actions. This is advice and planning only.
-            Do not add a title, bullets, markdown, blank lines, or extra commentary.
-            Write all dialogue in $languageName.
+            You are now speaking as $speaker in a collaborative four-assistant council.
+            Topic: $topic
+            Previous contributions, in speaking order:
+            $previous
+
+            Your task: $roleInstruction
+            Refer to earlier contributions specifically where relevant. Add new reasoning rather than repeating them.
+            Do not claim that any device action has been performed. This is advice and planning only.
+            Reply with only your own dialogue, without a speaker label, title, bullets, markdown, or quotation marks.
+            Use one or two concise, useful sentences in $languageName.
         """.trimIndent()
+
         askJarvis(listOf("YOU" to prompt)) { result ->
-            result.onSuccess { reply ->
-                val pattern = Regex("^\\s*(JARVIS|ULTRON|MAYA|BIJLI)\\s*[:：-]\\s*(.+?)\\s*$",
-                    setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
-                val turnsFound = pattern.findAll(reply).map {
-                    it.groupValues[1].uppercase(Locale.ROOT) to it.groupValues[2].trim()
-                }.toList()
-                val expected = listOf("JARVIS", "ULTRON", "MAYA", "BIJLI", "JARVIS")
-                if (turnsFound.size != expected.size || turnsFound.indices.any { turnsFound[it].first != expected[it] }) {
-                    Toast.makeText(this, "The AI team council format was incomplete. Please try again.", Toast.LENGTH_LONG).show()
+            result.onSuccess { rawReply ->
+                val line = rawReply.trim()
+                    .removePrefix("$speaker:")
+                    .removePrefix("$speaker：")
+                    .trim()
+                if (line.isBlank()) {
+                    Toast.makeText(this, "$speaker returned an empty council response. Please try again.", Toast.LENGTH_LONG).show()
                     return@onSuccess
                 }
-                val packageFor = mapOf(
-                    "JARVIS" to "com.example.jarvis",
-                    "ULTRON" to "com.example.ultron",
-                    "MAYA" to "com.example.maya",
-                    "BIJLI" to "com.example.bijli"
-                )
-                val script = JSONArray()
-                turnsFound.forEach { (speaker, line) ->
-                    script.put(JSONObject().put("package", packageFor.getValue(speaker)).put("line", line))
+                script.put(JSONObject()
+                    .put("package", packageFor.getValue(speaker))
+                    .put("line", line))
+                val updatedTranscript = transcript + (speaker to line)
+                if (index == speakers.lastIndex) {
+                    speakTeamTurn(script.toString(), 0)
+                } else {
+                    requestCouncilTurn(topic, languageName, index + 1, updatedTranscript, script)
                 }
-                speakTeamTurn(script.toString(), 0)
             }.onFailure {
-                Toast.makeText(this, "I couldn't generate the team council. Check the internet connection and try again.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "The council paused while waiting for $speaker. Check the internet connection and try again.", Toast.LENGTH_LONG).show()
             }
         }
     }
