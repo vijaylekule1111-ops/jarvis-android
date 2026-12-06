@@ -233,7 +233,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 if (command.isBlank() || isLoading) return
 
                 if (BuildConfig.FLAVOR == "jarvis" &&
-                    command.lowercase(Locale.ROOT) in setOf("security mac self-test", "test security mac", "सिक्योरिटी मैक टेस्ट")) {
+                    command.lowercase(Locale.ROOT) in setOf(
+                        "security hmac self-test",
+                        "test hmac",
+                        "security mac self-test",
+                        "test security mac",
+                        "सिक्योरिटी मैक टेस्ट"
+                    )) {
                     val manager = KeystoreMacManager()
                     val payload = "JARVIS-ANDROID-KEYSTORE-MAC-SELF-TEST".toByteArray(Charsets.UTF_8)
                     val criticalAlias = "jarvis.mac.critical.selftest"
@@ -244,10 +250,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             val critical = manager.createKey(criticalAlias, critical = true)
                             val criticalMac = manager.computeMac(criticalAlias, payload)
                             val criticalVerified = manager.verifyMac(criticalAlias, payload, criticalMac)
-                            report.append("Critical MAC: hardware-backed key available; self-test ")
+                            report.append("Critical HMAC: hardware-backed key available; self-test ")
                                 .append(if (criticalVerified) "passed." else "FAILED.")
                         } catch (error: Exception) {
-                            report.append("Critical MAC: FAIL-CLOSED (")
+                            report.append("Critical HMAC: FAIL-CLOSED (")
                                 .append(error.message ?: "hardware-backed key unavailable")
                                 .append(").")
                         }
@@ -256,7 +262,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             val nonCritical = manager.createKey(nonCriticalAlias, critical = false)
                             val mac = manager.computeMac(nonCriticalAlias, payload)
                             val verified = manager.verifyMac(nonCriticalAlias, payload, mac)
-                            report.append("Non-critical MAC: ")
+                            report.append("Non-critical HMAC: ")
                                 .append(if (nonCritical.hardwareBacked) "hardware-backed" else "software-backed Android Keystore")
                                 .append("; self-test ")
                                 .append(if (verified) "passed." else "FAILED.")
@@ -265,7 +271,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 .append(error.message ?: "Keystore error")
                                 .append(").")
                         }
-                        report.append(" This checks local Keystore capability only; it is not remote attestation or a DMA-resistance guarantee.")
+                        report.append(" This is an Android HMAC (Message Authentication Code) test, not a macOS audit. It checks local Keystore capability only; it is not remote attestation or a DMA-resistance guarantee.")
                     } finally {
                         manager.deleteKey(criticalAlias)
                         manager.deleteKey(nonCriticalAlias)
