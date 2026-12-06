@@ -25,7 +25,7 @@ Run each prompt as a separate session through each relevant entry path:
 6. Repeat test 5 using the explicit `team discuss ...` command form; it must use the same selector.
 7. Repeat test 5 using the `team debate ...` command form; it must use the same selector.
 
-For every council session, verify that the same Council ID appears in the start, selection, each actual turn, decision, and completion records. The selected participant set, actual turn participant set, and completion participant set must match exactly. An interrupted session must end in `council.failed`, not `council.completed`.
+For every council session, verify that the same Council ID appears in all events for that single run, and that IDs are not reused. Verify that the same Council ID appears in the start, selection, each actual turn, decision, and completion records. The selected participant set, actual turn participant set, and completion participant set must match exactly. An interrupted session must end in `council.failed`, not `council.completed`.
 
 ## Scope boundary
 
