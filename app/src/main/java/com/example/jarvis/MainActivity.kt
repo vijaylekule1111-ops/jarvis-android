@@ -949,8 +949,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun shouldAutoRouteToTeam(command: String): Boolean {
         val patterns = listOf(
+            // Security and risk requests must enter the council so ULTRON can be selected.
+            Regex("\\b(security|cybersecurity|cyber|threats?|attacks?|privacy|permissions?|encryption|authentication|authorization|vulnerabilities?|malware|phishing|firewall|secure|safety|risk|ultron)\\b", RegexOption.IGNORE_CASE),
             Regex("\\b(design|plan|create|build|develop|compare|analyse|analyze|research|investigate|solve|prepare|draft|strategy|project|architecture|layout|blueprint|budget|workflow|roadmap|proposal|3bhk|2bhk|4bhk)\\b", RegexOption.IGNORE_CASE),
-            Regex("(डिज़ाइन|डिजाइन|प्लान|योजना|नक्शा|तुलना|विश्लेषण|जाँच|समाधान|प्रोजेक्ट|बजट|रणनीति|निर्माण|आर्किटेक्चर|लेआउट|तैयार करो|बनाकर दो|बनाओ|तैयार करें|घर का डिज़ाइन|घर का डिजाइन)")
+            Regex("(सुरक्षा|सुरक्षितता|सायबर|धोका|धोके|हल्ला|हल्ले|गोपनीयता|परवानगी|कूटबद्धीकरण|प्रमाणीकरण|अधिकृतता|जोखीम|धोका विश्लेषण|सुरक्षा तपासणी|सुरक्षा परीक्षण|डिज़ाइन|डिजाइन|प्लान|योजना|नक्शा|तुलना|विश्लेषण|जाँच|समाधान|प्रोजेक्ट|बजट|रणनीति|निर्माण|आर्किटेक्चर|लेआउट|तैयार करो|बनाकर दो|बनाओ|तैयार करें|घर का डिज़ाइन|घर का डिजाइन)")
         )
         return patterns.any { it.containsMatchIn(command) }
     }
@@ -981,6 +983,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             addAll(participants)
             if (participants.isNotEmpty()) add("JARVIS")
         }
+        // Persist the deterministic selection before AI generation for auditability.
+        recordCouncilLedgerEvent(
+            "council.selection",
+            "JARVIS",
+            "Selected participants: ${speakers.distinct().joinToString(", ")}. Topic: ${topic.take(220)}"
+        )
         requestCouncilTurn(
             topic = topic,
             languageName = languageName,
@@ -1000,8 +1008,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
         val selected = mutableListOf<String>()
         if (matches(
-                "security", "cyber", "threat", "attack", "privacy", "permission", "encryption",
-                "authentication", "authorization", "hmac", "keystore", "vulnerability", "risk",
+                "ultron", "security", "cybersecurity", "cyber security", "cyber", "threat", "attack",
+                "privacy", "permission", "encryption", "authentication", "authorization", "hmac",
+                "keystore", "vulnerability", "risk", "audit", "malware", "phishing", "firewall",
                 "architecture", "android", "network", "reliability", "performance", "crash",
                 "सुरक्षा", "गोपनीयता", "धोका", "जोखिम", "आर्किटेक्चर", "परवानगी", "एन्क्रिप्शन",
                 "सुरक्षितता", "तांत्रिक"
