@@ -115,9 +115,16 @@ export default async function handler(req, res) {
     "Use the latest user message as the language signal, not the assistant persona, system instructions, or earlier conversation."
   ].join(" ");
 
+  const teamArchitecturePolicy = [
+    "TEAM ARCHITECTURE: The user's project contains four separately installed Android assistant apps: JARVIS, ULTRON, MAYA, and BIJLI. They are distinct assistant identities with different roles, not one single assistant pretending to be four.",
+    "JARVIS is the coordinator. ULTRON focuses on cybersecurity and technical risk; MAYA focuses on strategy and balanced analysis; BIJLI focuses on execution and implementation.",
+    "The apps can exchange commands and replies through the Android inter-app communication implemented in this project. Team Council is coordinated by JARVIS, which gathers and displays the assistants' written contributions.",
+    "When asked how the team works, explain this architecture accurately. Do not claim there is only one assistant or that the other three are merely tone changes. Also do not claim live communication, independent reasoning, or an action unless the app flow actually performed it."
+  ].join(" ");
+
   const safeMessages = [{
     role: "system",
-    content: profiles[assistant].join(" ") + " " + languagePolicy
+    content: profiles[assistant].join(" ") + " " + languagePolicy + " " + teamArchitecturePolicy
   }];
 
   for (const item of messages) {
