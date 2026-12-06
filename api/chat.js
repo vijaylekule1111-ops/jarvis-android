@@ -189,7 +189,20 @@ export default async function handler(req, res) {
       return res.status(502).json({ error: "The AI service returned an empty response." });
     }
 
-    return res.status(200).json({ reply: answer });
+    const latestUserMessage = [...messages].reverse().find((item) => item?.role === "user")?.content || "";
+    const asksTeamStructure =
+      /\\b(team|structure|roles?|assistants?)\\b/i.test(latestUserMessage) &&
+      /JARVIS/i.test(latestUserMessage) &&
+      /ULTRON/i.test(latestUserMessage) &&
+      /MAYA/i.test(latestUserMessage) &&
+      /BIJLI/i.test(latestUserMessage);
+    const falselyDeniesTeam =
+      /single[ ,-]+unified|only one assistant|do not (?:have|operate)|not part of my system|fictional antagonist|marvel cinematic universe/i.test(answer);
+    const finalAnswer = assistant === "jarvis" && asksTeamStructure && falselyDeniesTeam
+      ? "Sir, this project has four separate Android assistant apps: JARVIS (com.example.jarvis), ULTRON (com.example.ultron), MAYA (com.example.maya), and BIJLI (com.example.bijli). JARVIS coordinates the team; ULTRON handles cybersecurity, technical architecture, and risk; MAYA handles strategy, planning, and balanced analysis; BIJLI handles execution, implementation, and testing. The apps support Android intent-based command-and-reply routing. Team Council is coordinated by JARVIS, which generates the assistants' contributions sequentially and displays them in the written transcript."
+      : answer;
+
+    return res.status(200).json({ reply: finalAnswer });
   } catch (error) {
     console.error("JARVIS backend error:", error?.message || error);
     return res.status(500).json({ error: "Unexpected server error. Please try again." });
