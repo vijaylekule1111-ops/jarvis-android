@@ -61,6 +61,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONArray
 import org.json.JSONObject
+import com.example.jarvis.security.KeystoreMacManager
 
 private val Navy = Color(0xFF050B16)
 private val Panel = Color(0xFF0B1A2B)
@@ -230,6 +231,52 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             fun submitCommand(rawCommand: String) {
                 val command = rawCommand.trim()
                 if (command.isBlank() || isLoading) return
+
+                if (BuildConfig.FLAVOR == "jarvis" &&
+                    command.lowercase(Locale.ROOT) in setOf("security mac self-test", "test security mac", "सिक्योरिटी मैक टेस्ट")) {
+                    val manager = KeystoreMacManager()
+                    val payload = "JARVIS-ANDROID-KEYSTORE-MAC-SELF-TEST".toByteArray(Charsets.UTF_8)
+                    val criticalAlias = "jarvis.mac.critical.selftest"
+                    val nonCriticalAlias = "jarvis.mac.noncritical.selftest"
+                    val report = StringBuilder()
+                    try {
+                        try {
+                            val critical = manager.createKey(criticalAlias, critical = true)
+                            val criticalMac = manager.computeMac(criticalAlias, payload)
+                            val criticalVerified = manager.verifyMac(criticalAlias, payload, criticalMac)
+                            report.append("Critical MAC: hardware-backed key available; self-test ")
+                                .append(if (criticalVerified) "passed." else "FAILED.")
+                        } catch (error: Exception) {
+                            report.append("Critical MAC: FAIL-CLOSED (")
+                                .append(error.message ?: "hardware-backed key unavailable")
+                                .append(").")
+                        }
+                        report.append(" ")
+                        try {
+                            val nonCritical = manager.createKey(nonCriticalAlias, critical = false)
+                            val mac = manager.computeMac(nonCriticalAlias, payload)
+                            val verified = manager.verifyMac(nonCriticalAlias, payload, mac)
+                            report.append("Non-critical MAC: ")
+                                .append(if (nonCritical.hardwareBacked) "hardware-backed" else "software-backed Android Keystore")
+                                .append("; self-test ")
+                                .append(if (verified) "passed." else "FAILED.")
+                        } catch (error: Exception) {
+                            report.append("Non-critical MAC: unavailable (")
+                                .append(error.message ?: "Keystore error")
+                                .append(").")
+                        }
+                        report.append(" This checks local Keystore capability only; it is not remote attestation or a DMA-resistance guarantee.")
+                    } finally {
+                        manager.deleteKey(criticalAlias)
+                        manager.deleteKey(nonCriticalAlias)
+                    }
+                    val reply = report.toString()
+                    messages = messages + ("YOU" to command) + ("JARVIS" to reply)
+                    input = ""
+                    status = "KEYSTORE MAC SELF-TEST"
+                    speak(reply, language)
+                    return
+                }
 
                 if (command.startsWith("__INTERAPP_REPLY__:", ignoreCase = true)) {
                     val reply = command.substringAfter(":")
