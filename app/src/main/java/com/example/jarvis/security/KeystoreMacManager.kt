@@ -84,7 +84,11 @@ class KeystoreMacManager {
     private fun isHardwareBacked(key: SecretKey): Boolean {
         val factory = SecretKeyFactory.getInstance(key.algorithm, ANDROID_KEYSTORE)
         val keyInfo = factory.getKeySpec(key, KeyInfo::class.java)
-        return keyInfo.isInsideSecureHardware
+        // Invoke the legacy Java method reflectively for SDK/Kotlin interop
+        // compatibility. If the capability cannot be read, fail closed.
+        return runCatching {
+            KeyInfo::class.java.getMethod("isInsideSecureHardware").invoke(keyInfo) as Boolean
+        }.getOrDefault(false)
     }
 
     private companion object {
