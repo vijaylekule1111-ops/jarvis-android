@@ -341,9 +341,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         .containsMatchIn(meetingCommand) ||
                     Regex("^(?:बातचीत|चर्चा|काउंसिल|मीटिंग|बहस)\\s+शुरू\\s+करो.*$", RegexOption.IGNORE_CASE)
                         .containsMatchIn(meetingCommand)
-                val councilTopic = Regex("^(?:start team council|team council|team council about|council about)\\s+(.+)$", RegexOption.IGNORE_CASE)
-                    .find(meetingCommand)?.groupValues?.get(1)?.trim()
-                    ?: if (hindiTeamCommand) {
+                val councilMatch = Regex(
+                    "^(?:(?:please\\s+)?(?:start|begin|convene)\\s+(?:the\\s+)?team\\s+council|(?:let'?s\\s+)?convene\\s+(?:the\\s+)?team\\s+council|team\\s+council|council)(?:\\s+(?:about\\s+)?(.+))?$",
+                    RegexOption.IGNORE_CASE
+                ).find(meetingCommand)
+                val councilTopic = councilMatch?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() }
+                    ?: if (councilMatch != null) {
+                        "Review current project status, identify blockers and risks, agree the next 30-day priorities, and assign measurable action items across JARVIS, ULTRON, MAYA, and BIJLI."
+                    } else if (hindiTeamCommand) {
                         "ULTRON, MAYA और BIJLI के साथ टीम सहयोग, एक-दूसरे के जवाबों पर प्रतिक्रिया, सवाल और जरूरत पड़ने पर असहमति"
                     } else null
                 if (BuildConfig.FLAVOR == "jarvis" && !councilTopic.isNullOrBlank()) {
@@ -904,6 +909,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 )
                 runOnUiThread { councilTranscript = updatedTranscript }
                 if (index == speakers.lastIndex) {
+                    recordCouncilLedgerEvent(
+                        "council.completed",
+                        "JARVIS",
+                        "Council completed with ${updatedTranscript.size} recorded turns. Topic: ${topic.take(220)}"
+                    )
                     speakTeamTurn(script.toString(), 0)
                 } else {
                     requestCouncilTurn(topic, languageName, index + 1, updatedTranscript, script)
