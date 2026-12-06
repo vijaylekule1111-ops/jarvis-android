@@ -416,16 +416,22 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 val handleAiResult: (Result<String>) -> Unit = { result ->
                     isLoading = false
                     result.onSuccess { reply ->
-                        messages = messages + ("JARVIS" to reply)
+                        val asksTeamStructure = Regex("\\b(team|structure|roles?|assistants?)\\b", RegexOption.IGNORE_CASE).containsMatchIn(command) &&
+                            listOf("JARVIS", "ULTRON", "MAYA", "BIJLI").all { command.contains(it, ignoreCase = true) }
+                        val falselyDeniesTeam = Regex("single[ ,-]+unified|only one assistant|not part of my system|fictional antagonist|marvel cinematic universe", RegexOption.IGNORE_CASE).containsMatchIn(reply)
+                        val finalReply = if (BuildConfig.FLAVOR == "jarvis" && asksTeamStructure && falselyDeniesTeam) {
+                            "Sir, this project has four separate Android assistant apps: JARVIS (com.example.jarvis), ULTRON (com.example.ultron), MAYA (com.example.maya), and BIJLI (com.example.bijli). JARVIS coordinates the team; ULTRON handles cybersecurity, technical architecture, and risk; MAYA handles strategy, planning, and balanced analysis; BIJLI handles execution, implementation, and testing. The apps support Android intent-based command-and-reply routing. Team Council is coordinated by JARVIS, which generates the assistants' contributions sequentially and displays them in the written transcript."
+                        } else reply
+                        messages = messages + ("JARVIS" to finalReply)
                         status = if (aiMode == "offline") "OFFLINE AI RESPONSE READY" else "AI RESPONSE READY"
                         val replyTo = pendingIncomingReplyTo
                         pendingIncomingReplyTo = null
                         if (!replyTo.isNullOrBlank()) {
-                            try { sendAssistantReply(replyTo, reply) } catch (_: Exception) {
+                            try { sendAssistantReply(replyTo, finalReply) } catch (_: Exception) {
                                 Toast.makeText(this@MainActivity, "Could not return the assistant reply to JARVIS.", Toast.LENGTH_LONG).show()
                             }
                         }
-                        speak(reply, detectLanguageTag(command + " " + reply))
+                        speak(finalReply, detectLanguageTag(command + " " + finalReply))
                     }.onFailure { error ->
                         messages = messages + ("JARVIS" to ("Sorry, Sir. " + (error.message ?: "Connection failed.")))
                         status = "AI ERROR"
