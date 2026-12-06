@@ -425,7 +425,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 Toast.makeText(this@MainActivity, "Could not return the assistant reply to JARVIS.", Toast.LENGTH_LONG).show()
                             }
                         }
-                        speak(reply, language)
+                        speak(reply, detectLanguageTag(command + " " + reply))
                     }.onFailure { error ->
                         messages = messages + ("JARVIS" to ("Sorry, Sir. " + (error.message ?: "Connection failed.")))
                         status = "AI ERROR"
@@ -497,8 +497,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Text(status, color = accent, fontSize = 11.sp, letterSpacing = 2.sp)
                         Spacer(Modifier.height(20.dp))
                         Text(if (BuildConfig.FLAVOR == "ultron") "COMMAND LANGUAGE" else "VOICE LANGUAGE", color = Muted, fontSize = 11.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            LanguageChip("English", "en-IN", language) { language = it }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {                            LanguageChip("English", "en-IN", language) { language = it }
                             LanguageChip("हिन्दी", "hi-IN", language) { language = it }
                             LanguageChip("मराठी", "mr-IN", language) { language = it }
                         }
@@ -671,11 +670,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun startSmartTeamDiscussion(topic: String, language: String) {
-        val languageName = when (language) {
-            "hi-IN" -> "Hindi"
-            "mr-IN" -> "Marathi"
-            else -> "English"
-        }
+        val languageName = "the same language as the user's original topic/request. Automatically distinguish Hindi from Marathi even when both use Devanagari; do not assume Hindi based on script alone"
         val prompt = """
             Create a short, useful team discussion about this topic: $topic
             Write exactly four separate lines, one per assistant, in this exact order:
@@ -901,7 +896,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             val turn = turns.getJSONObject(index)
             val line = turn.getString("line")
             setOrbState(WakeWordService.STATE_SPEAKING)
-            val selectedLanguage = if (line.any { it in '\u0900'..'\u097F' }) "hi-IN" else "en-IN"
+            val selectedLanguage = detectLanguageTag(line)
             val languageResult = tts?.setLanguage(Locale.forLanguageTag(selectedLanguage))
             if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
                 languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
@@ -998,7 +993,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             "bijli" to "com.example.bijli"
         )
         val prefs = getSharedPreferences("jarvis_master_control", MODE_PRIVATE)
-
         val activateAll = Regex("^(?:activate|start|wake|launch|open)\\s+(?:all|all assistants|everyone)$", RegexOption.IGNORE_CASE).matches(lower)
         if (activateAll) {
             val results = mutableListOf<String>()
@@ -1497,8 +1491,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     history.put(JSONObject().put("role", role).put("content", item.second))
                 }
                 val requestBody = JSONObject().put("messages", history).put("assistant", assistant)
-                if (maxTokens != null) requestBody.put("max_tokens", maxTokens.coerceIn(24, 64))
-                val body = requestBody.toString()
+                if (maxTokens != null) requestBody.put("max_tokens", maxTokens.coerceIn(24, 64))                val body = requestBody.toString()
                 conn.outputStream.use { output -> output.write(body.toByteArray(Charsets.UTF_8)) }
                 val code = conn.responseCode
                 val stream = if (code in 200..299) conn.inputStream else conn.errorStream
@@ -1750,6 +1743,19 @@ private fun Reactor(flavor: String) {
             Text(label, color = core, fontSize = 9.sp, letterSpacing = 2.sp)
         }
     }
+}
+
+
+private fun detectLanguageTag(text: String): String {
+    val lower = text.lowercase(Locale.ROOT)
+    val hasDevanagari = text.any { it in '\u0900'..'\u097F' }
+    if (!hasDevanagari) return "en-IN"
+    val marathiMarkers = listOf(
+        "आहे", "नाही", "मला", "तुम्ही", "काय", "कसे", "कशी", "करा",
+        "सांगा", "माझे", "माझा", "तुमचा", "तुमची", "पाहिजे", "होईल",
+        "आहोत", "झाले", "झालं", "करतो", "करते", "मराठी", "आणि", "म्हणजे"
+    )
+    return if (marathiMarkers.any { lower.contains(it) }) "mr-IN" else "hi-IN"
 }
 
 private fun extractVisualDesignPrompt(command: String): String? {
