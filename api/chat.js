@@ -106,9 +106,18 @@ export default async function handler(req, res) {
     ? Math.max(24, Math.min(64, requestedMaxTokens))
     : 48;
 
+  const languagePolicy = [
+    "LANGUAGE REQUIREMENT: Identify the language of the latest user message and answer in that same language.",
+    "If the latest user message is Marathi, answer in natural, grammatically correct Marathi only; do not switch to Hindi merely because both use Devanagari.",
+    "If it is Hindi, answer in natural Hindi only. If it is English, answer in English. For genuinely mixed-language input, mirror the user's mix.",
+    "Do not insert Chinese, Japanese, or other unrelated scripts. Avoid unnecessary English words when answering in Hindi or Marathi; use familiar native equivalents.",
+    "Keep names, product names, and unavoidable technical terms unchanged, but explain them in the detected language.",
+    "Use the latest user message as the language signal, not the assistant persona, system instructions, or earlier conversation."
+  ].join(" ");
+
   const safeMessages = [{
     role: "system",
-    content: profiles[assistant].join(" ")
+    content: profiles[assistant].join(" ") + " " + languagePolicy
   }];
 
   for (const item of messages) {
