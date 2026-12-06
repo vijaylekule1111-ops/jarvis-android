@@ -2048,20 +2048,54 @@ private fun Reactor(flavor: String) {
 
 private fun detectLanguageTag(text: String): String {
     val lower = text.lowercase(Locale.ROOT)
-    val hasDevanagari = text.any { it in '\u0900'..'\u097F' }
-    if (!hasDevanagari) return "en-IN"
+    fun hasRange(first: Char, last: Char) = text.any { it in first..last }
 
-    // Prefer distinctive Marathi vocabulary and inflections over script-only detection.
-    val marathiMarkers = listOf(
-        "आहे", "आहेत", "नाही", "नाहीये", "मला", "तुम्हाला", "तुम्ही",
-        "माझे", "माझा", "माझी", "तुमचा", "तुमची", "तुमचे", "काय",
-        "कसा", "कशी", "कसे", "कसं", "उद्याच्या", "आजचा", "आजची",
-        "कामाचे", "नियोजन", "करून", "सांगा", "पाहिजे", "होईल",
-        "आहोत", "झाले", "झालं", "करतो", "करते", "करायचे", "करायचं",
-        "आणि", "म्हणजे", "म्हणून", "साठी", "बद्दल", "कृपया"
-    )
-    val marathiHits = marathiMarkers.count { lower.contains(it) }
-    return if (marathiHits > 0) "mr-IN" else "hi-IN"
+    // Script-based detection covers common non-Latin languages for Android TTS.
+    when {
+        hasRange('\u0E00', '\u0E7F') -> return "th-TH"
+        hasRange('\u0E80', '\u0EFF') -> return "lo-LA"
+        hasRange('\u1000', '\u109F') -> return "my-MM"
+        hasRange('\u1780', '\u17FF') -> return "km-KH"
+        hasRange('\u0D80', '\u0DFF') -> return "si-LK"
+        hasRange('\u0600', '\u06FF') -> return "ar-SA"
+        hasRange('\u0980', '\u09FF') -> return "bn-IN"
+        hasRange('\u0A00', '\u0A7F') -> return "pa-IN"
+        hasRange('\u0A80', '\u0AFF') -> return "gu-IN"
+        hasRange('\u0B80', '\u0BFF') -> return "ta-IN"
+        hasRange('\u0C00', '\u0C7F') -> return "te-IN"
+        hasRange('\u0C80', '\u0CFF') -> return "kn-IN"
+        hasRange('\u0D00', '\u0D7F') -> return "ml-IN"
+        hasRange('\u3040', '\u30FF') -> return "ja-JP"
+        hasRange('\uAC00', '\uD7AF') -> return "ko-KR"
+        hasRange('\u4E00', '\u9FFF') -> return "zh-CN"
+        hasRange('\u0400', '\u04FF') -> return "ru-RU"
+        hasRange('\u0370', '\u03FF') -> return "el-GR"
+    }
+
+    val hasDevanagari = hasRange('\u0900', '\u097F')
+    if (hasDevanagari) {
+        // Distinctive Marathi vocabulary takes precedence over shared Devanagari script.
+        val marathiMarkers = listOf(
+            "आहे", "आहेत", "नाही", "नाहीये", "मला", "तुम्हाला", "तुम्ही",
+            "माझे", "माझा", "माझी", "तुमचा", "तुमची", "तुमचे", "काय",
+            "कसा", "कशी", "कसे", "कसं", "उद्याच्या", "आजचा", "आजची",
+            "कामाचे", "नियोजन", "करून", "सांगा", "पाहिजे", "होईल",
+            "आहोत", "झाले", "झालं", "करतो", "करते", "करायचे", "करायचं",
+            "आणि", "म्हणजे", "म्हणून", "साठी", "बद्दल", "कृपया"
+        )
+        return if (marathiMarkers.any { lower.contains(it) }) "mr-IN" else "hi-IN"
+    }
+
+    // Latin-script language hints. If none match, use the default English voice;
+    // the AI response text itself remains in the detected/original user language.
+    return when {
+        listOf("¿", "¡", "hola", "gracias", "por favor", "qué", "cómo", "para").any { lower.contains(it) } -> "es-ES"
+        listOf("bonjour", "merci", "s'il vous plaît", "comment", "pourquoi", "avec").any { lower.contains(it) } -> "fr-FR"
+        listOf("guten tag", "danke", "bitte", "und", "nicht", "wie").any { lower.contains(it) } -> "de-DE"
+        listOf("obrigado", "obrigada", "por favor", "não", "você", "como").any { lower.contains(it) } -> "pt-PT"
+        listOf("ciao", "grazie", "per favore", "come", "perché").any { lower.contains(it) } -> "it-IT"
+        else -> "en-IN"
+    }
 }
 
 private fun extractVisualDesignPrompt(command: String): String? {
