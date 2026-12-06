@@ -193,10 +193,10 @@ export default async function handler(req, res) {
 
     const latestUserMessage = [...messages].reverse().find((item) => item?.role === "user")?.content || "";
     const mentionsProjectAssistants =
-      /\\b(four[- ]assistant|four assistants|android|apk|our system|this project|ULTRON should participate)\\b/i.test(latestUserMessage) &&
+      /\b(four[- ]assistant|four assistants|android|apk|our system|this project|ULTRON should participate)\\b/i.test(latestUserMessage) &&
       /ULTRON/i.test(latestUserMessage);
     const explicitlyAsksMarvel =
-      /\\b(marvel|avengers|fictional character|movie character)\\b/i.test(latestUserMessage);
+      /\b(marvel|avengers|fictional character|movie character)\\b/i.test(latestUserMessage);
     const falselyDeniesTeam =
       /single[ ,-]+unified|only one assistant|do not (?:have|operate)|not part of (?:my|the|this) system|fictional antagonist|marvel cinematic universe|ULTRON is (?:not|isn't) (?:part|a component|a participant)/i.test(answer);
     const correctedProjectFact =
