@@ -973,27 +973,64 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val languageName = when (language) {
             "hi-IN" -> "Hindi"
             "mr-IN" -> "Marathi"
-            else -> "English"
+            else -> "the same language and writing system as the original user request; preserve natural code-switching and do not translate"
         }
-        // Each assistant gets a separate AI request and receives the earlier speakers'
-        // actual responses as context, so later turns can agree, disagree, and refine.
+        val participants = selectRelevantCouncilAssistants(topic)
+        val speakers = buildList {
+            add("JARVIS")
+            addAll(participants)
+            if (participants.isNotEmpty()) add("JARVIS")
+        }
         requestCouncilTurn(
             topic = topic,
             languageName = languageName,
+            speakers = speakers,
             index = 0,
             transcript = emptyList(),
             script = JSONArray()
         )
     }
 
+    // JARVIS always coordinates. Specialist APKs participate only when the topic
+    // contains signals that match their documented responsibility.
+    private fun selectRelevantCouncilAssistants(topic: String): List<String> {
+        val text = topic.lowercase(Locale.ROOT)
+        fun matches(vararg terms: String): Boolean =
+            terms.any { term -> text.contains(term.lowercase(Locale.ROOT)) }
+
+        val selected = mutableListOf<String>()
+        if (matches(
+                "security", "cyber", "threat", "attack", "privacy", "permission", "encryption",
+                "authentication", "authorization", "hmac", "keystore", "vulnerability", "risk",
+                "architecture", "android", "network", "reliability", "performance", "crash",
+                "सुरक्षा", "गोपनीयता", "धोका", "जोखिम", "आर्किटेक्चर", "परवानगी", "एन्क्रिप्शन",
+                "सुरक्षितता", "तांत्रिक"
+            )) selected.add("ULTRON")
+        if (matches(
+                "strategy", "strategic", "plan", "planning", "roadmap", "research", "compare",
+                "comparison", "options", "idea", "creative", "design", "budget", "schedule",
+                "priority", "priorities", "goal", "business", "योजना", "नियोजन", "तुलना",
+                "रणनीति", "पर्याय", "कल्पना", "अभ्यास", "बजेट", "प्राधान्य", "आराखडा",
+                "धोरण", "नियोजन"
+            )) selected.add("MAYA")
+        if (matches(
+                "implement", "implementation", "execute", "execution", "build", "develop", "code",
+                "test", "testing", "debug", "fix", "install", "deploy", "setup", "steps",
+                "workflow", "automation", "run", "apk", "अंमलबजावणी", "बनवा", "तयार करा",
+                "तयार कर", "विकसित", "कोड", "चाचणी", "तपासणी", "दुरुस्ती", "इन्स्टॉल",
+                "स्थापित", "कामाची पद्धत", "कसे करायचे", "कसं करायचं"
+            )) selected.add("BIJLI")
+        return selected.distinct()
+    }
+
     private fun requestCouncilTurn(
         topic: String,
         languageName: String,
+        speakers: List<String>,
         index: Int,
         transcript: List<Pair<String, String>>,
         script: JSONArray
     ) {
-        val speakers = listOf("JARVIS", "ULTRON", "MAYA", "BIJLI", "ULTRON", "MAYA", "BIJLI", "JARVIS")
         val packageFor = mapOf(
             "JARVIS" to "com.example.jarvis",
             "ULTRON" to "com.example.ultron",
@@ -1006,41 +1043,44 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
 
         val speaker = speakers[index]
-        val roleInstruction = when (index) {
-            0 -> "Act as JARVIS, the team lead. Frame the problem, state a preliminary proposal, and identify the decision criteria."
-            1 -> "Act as ULTRON, the security and reliability specialist. Challenge a specific assumption in JARVIS's proposal, explain a concrete risk, and recommend a safeguard."
-            2 -> "Act as MAYA, the strategy and creative specialist. Directly answer ULTRON's challenge and offer a credible alternative with its benefits and trade-offs."
-            3 -> "Act as BIJLI, the execution specialist. Stress-test MAYA's alternative for cost, effort, dependencies, and practical feasibility."
-            4 -> "Act as ULTRON in a second review round. Respond specifically to BIJLI's feasibility points, test the alternative against the original risk, and state what must change for it to be reliable."
-            5 -> "Act as MAYA in a second review round. Address ULTRON's remaining objection and propose a practical compromise that preserves the strongest benefits."
-            6 -> "Act as BIJLI in the final execution review. Turn the compromise into concrete ordered steps and define how the team can verify the result."
-            else -> "Act as JARVIS, the team lead. Weigh the actual arguments from both rounds, explicitly resolve the main disagreement, and deliver the team's final consensus, key caveat, and one clear next step."
+        val isOpening = index == 0
+        val isClosing = index == speakers.lastIndex
+        val roleInstruction = when (speaker) {
+            "JARVIS" -> if (isOpening && !isClosing) {
+                "Act as JARVIS, the coordinator. Frame the user's question and state the decision criteria without answering specialist details prematurely."
+            } else {
+                "Act as JARVIS, the coordinator. Synthesize only the relevant specialists' actual contributions, resolve disagreements, and give a concise final answer with one practical next step."
+            }
+            "ULTRON" -> "Act as ULTRON, the cybersecurity, technical architecture, reliability, and risk specialist. Address the topic and challenge unsafe assumptions with concrete safeguards."
+            "MAYA" -> "Act as MAYA, the strategy, planning, research, and creative-analysis specialist. Offer balanced options, benefits, trade-offs, and a practical recommendation."
+            else -> "Act as BIJLI, the execution, implementation, and testing specialist. Give feasible steps, dependencies, and a way to verify success."
         }
         val previous = transcript.joinToString("\n") { (name, line) ->
             "$name: ${line.take(320)}"
         }.ifBlank { "No earlier turns. You are opening the discussion." }
-        val compactRole = when (index) {
-            0 -> "State the problem, a practical proposal, and one decision criterion."
-            1 -> "Challenge JARVIS's proposal with one concrete risk and safeguard."
-            2 -> "Answer ULTRON's risk and give one balanced alternative."
-            3 -> "Test MAYA's alternative for feasibility and give the execution approach."
-            4 -> "Review BIJLI's feasibility and resolve the main technical risk."
-            5 -> "Address ULTRON's concern and state a workable compromise."
-            6 -> "Give the compromise's key implementation steps and one success check."
-            else -> "Summarize the team's consensus, one caveat, and the next action."
+        val compactRole = when (speaker) {
+            "JARVIS" -> if (isOpening && !isClosing) {
+                "Introduce the problem and identify what the relevant specialists should assess."
+            } else {
+                "Deliver the final synthesis, key caveat, and next action."
+            }
+            "ULTRON" -> "Give the relevant technical/security assessment, one concrete risk, and a safeguard."
+            "MAYA" -> "Give the relevant strategic assessment, balanced alternatives, and a recommendation."
+            else -> "Give the practical execution approach, dependencies, and one success check."
         }
         val prompt = """
             You are $speaker, a distinct specialist in a four-assistant council.
-            Council topic: ${topic.take(220)}
+            Original user request and council topic (use this as the language signal): $topic
             Full discussion so far:
             $previous
             Your role: $roleInstruction
             Your specific task this turn: $compactRole
-            Respond to the actual points made by the other assistants. Add new reasoning; do not repeat their statements.
-            Reply in $languageName in one or two concise sentences. No speaker label or markdown.
+            Respond to the actual points made by earlier participants. Add new reasoning; do not repeat them.
+            Reply in $languageName. Preserve the original request's language and writing system. For languages other than English, Hindi, or Marathi, do not translate the request into English; answer in its original language if you can.
+            Use one or two concise sentences. No speaker label or markdown.
         """.trimIndent()
 
-        askJarvis(listOf("YOU" to prompt), speaker.lowercase(Locale.ROOT), maxTokens = 48) { result ->
+        askJarvis(listOf("YOU" to prompt), speaker.lowercase(Locale.ROOT), maxTokens = 64) { result ->
             result.onSuccess { rawReply ->
                 val line = rawReply.trim()
                     .removePrefix("$speaker:")
@@ -1055,23 +1095,23 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     .put("line", line))
                 val updatedTranscript = transcript + (speaker to line)
                 recordCouncilLedgerEvent(
-                    if (index == speakers.lastIndex) "council.decision" else "council.turn",
+                    if (isClosing) "council.decision" else "council.turn",
                     speaker,
                     "Topic: ${topic.take(220)}\nTurn ${index + 1}: ${line.take(3500)}"
                 )
                 runOnUiThread { councilTranscript = updatedTranscript }
-                if (index == speakers.lastIndex) {
+                if (isClosing) {
                     recordCouncilLedgerEvent(
                         "council.completed",
                         "JARVIS",
-                        "Council completed with ${updatedTranscript.size} recorded turns. Topic: ${topic.take(220)}"
+                        "Council completed with ${updatedTranscript.size} recorded turns. Participants: ${speakers.distinct().joinToString(", ")}. Topic: ${topic.take(220)}"
                     )
                     speakTeamTurn(script.toString(), 0)
                 } else {
-                    requestCouncilTurn(topic, languageName, index + 1, updatedTranscript, script)
+                    requestCouncilTurn(topic, languageName, speakers, index + 1, updatedTranscript, script)
                 }
             }.onFailure { error ->
-                Toast.makeText(this, "टीम काउंसिल $speaker पर रुकी: ${error.message ?: "API त्रुटि"}", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Team Council stopped at $speaker: ${error.message ?: "AI service error"}", Toast.LENGTH_LONG).show()
             }
         }
     }
