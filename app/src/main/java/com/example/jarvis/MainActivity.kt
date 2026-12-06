@@ -497,7 +497,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Text(status, color = accent, fontSize = 11.sp, letterSpacing = 2.sp)
                         Spacer(Modifier.height(20.dp))
                         Text(if (BuildConfig.FLAVOR == "ultron") "COMMAND LANGUAGE" else "VOICE LANGUAGE", color = Muted, fontSize = 11.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {                            LanguageChip("English", "en-IN", language) { language = it }                            LanguageChip("हिन्दी", "hi-IN", language) { language = it }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            LanguageChip("English", "en-IN", language) { language = it }
+                            LanguageChip("हिन्दी", "hi-IN", language) { language = it }
                             LanguageChip("मराठी", "mr-IN", language) { language = it }
                         }
                         Spacer(Modifier.height(18.dp))
@@ -1496,7 +1498,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 val stream = if (code in 200..299) conn.inputStream else conn.errorStream
                 val responseText = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                 val response = JSONObject(responseText)
-                if (code !in 200..299) throw IllegalStateException(response.optString("error", "HTTP " + code))                val reply = response.optString("reply", "").trim()
+                if (code !in 200..299) throw IllegalStateException(response.optString("error", "HTTP " + code))
+                val reply = response.optString("reply", "").trim()
                 if (reply.isBlank()) throw IllegalStateException("The AI returned an empty reply.")
                 runOnUiThread { callback(Result.success(reply)) }
             } catch (error: Exception) {
