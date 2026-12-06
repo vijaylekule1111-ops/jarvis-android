@@ -22,6 +22,14 @@ class SharedContextLedger(context: Context) {
         val message: String
     )
 
+    data class LedgerEntry(
+        val sequence: Int,
+        val timestamp: Long,
+        val eventType: String,
+        val actor: String,
+        val payload: String
+    )
+
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val macManager = KeystoreMacManager()
 
@@ -66,6 +74,29 @@ class SharedContextLedger(context: Context) {
     fun verify(): VerificationResult {
         ensureHardwareKey()
         return verifyEntries(readEntries())
+    }
+
+    /** Returns the newest authenticated records, newest first. */
+    @Synchronized
+    fun getLastEntries(limit: Int = 10): List<LedgerEntry> {
+        require(limit in 1..100) { "Entry limit must be between 1 and 100." }
+        ensureHardwareKey()
+        val entries = readEntries()
+        val verification = verifyEntries(entries)
+        check(verification.valid) {
+            "Context ledger integrity check failed: ${verification.message}"
+        }
+        val start = (entries.length() - limit).coerceAtLeast(0)
+        return (entries.length() - 1 downTo start).map { index ->
+            val record = entries.getJSONObject(index)
+            LedgerEntry(
+                sequence = record.getInt("sequence"),
+                timestamp = record.getLong("timestamp"),
+                eventType = record.getString("eventType"),
+                actor = record.getString("actor"),
+                payload = record.getString("payload")
+            )
+        }
     }
 
     private fun ensureHardwareKey() {
