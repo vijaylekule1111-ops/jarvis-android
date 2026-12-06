@@ -175,7 +175,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             var input by remember { mutableStateOf("") }
             var status by remember { mutableStateOf("SYSTEM STANDBY") }
             var isLoading by remember { mutableStateOf(false) }
-            var aiMode by remember { mutableStateOf("online") }
+            var aiMode by remember { mutableStateOf(if (BuildConfig.FLAVOR == "jarvis") getSharedPreferences("jarvis_ai_settings", MODE_PRIVATE).getString("ai_mode", "online") ?: "online" else "online") }
             var offlineReady by remember { mutableStateOf(false) }
             var offlineLoading by remember { mutableStateOf(false) }
             var offlineProgressText by remember { mutableStateOf("Qwen model not installed in JARVIS yet.") }
@@ -216,6 +216,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             result.onSuccess {
                                 offlineReady = true
                                 aiMode = "offline"
+                                getSharedPreferences("jarvis_ai_settings", MODE_PRIVATE).edit().putString("ai_mode", "offline").apply()
                                 offlineProgressText = "Qwen is loaded. Offline AI is ready."
                                 status = "OFFLINE AI READY"
                                 Toast.makeText(this@MainActivity, "Qwen offline AI is ready.", Toast.LENGTH_LONG).show()
@@ -232,9 +233,103 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 }
             }
 
+            LaunchedEffect(Unit) {
+                if (BuildConfig.FLAVOR == "jarvis" && aiMode == "offline") {
+                    prepareOfflineQwen()
+                }
+            }
+
             fun submitCommand(rawCommand: String) {
                 val command = rawCommand.trim()
                 if (command.isBlank() || isLoading) return
+
+                if (BuildConfig.FLAVOR == "jarvis") {
+                    val normalizedCommand = command.lowercase(Locale.ROOT).replace(Regex("\\s+"), " ").trim()
+                    val onlineModeCommands = setOf(
+                        "switch to online mode", "enable online mode", "activate online mode",
+                        "go online", "online mode", "ऑनलाइन मोड चालू करो", "ऑनलाइन मोड चालू करें",
+                        "ऑनलाइन मोड सक्रिय करो", "ऑनलाइन मोड में जाओ", "ऑनलाइन मोड सुरू करा",
+                        "ऑनलाइन मोड सुरू कर", "ऑनलाइन मोड चालू करा"
+                    )
+                    val offlineModeCommands = setOf(
+                        "switch to offline mode", "enable offline mode", "activate offline mode",
+                        "go offline", "offline mode", "ऑफलाइन मोड चालू करो", "ऑफलाइन मोड चालू करें",
+                        "ऑफलाइन मोड सक्रिय करो", "ऑफलाइन मोड सुरू करा", "ऑफलाइन मोड सुरू कर"
+                    )
+                    if (normalizedCommand in onlineModeCommands) {
+                        aiMode = "online"
+                        getSharedPreferences("jarvis_ai_settings", MODE_PRIVATE).edit().putString("ai_mode", "online").apply()
+                        val reply = "Online AI mode selected. New AI requests will use the Vercel/Groq backend. Say 'check online backend' to verify a live AI response."
+                        messages = messages + ("YOU" to command) + ("JARVIS" to reply)
+                        input = ""
+                        status = "ONLINE AI SELECTED"
+                        speak(reply, language)
+                        return
+                    }
+                    if (normalizedCommand in offlineModeCommands) {
+                        if (offlineReady) {
+                            aiMode = "offline"
+                            getSharedPreferences("jarvis_ai_settings", MODE_PRIVATE).edit().putString("ai_mode", "offline").apply()
+                            val reply = "Offline AI mode activated. New AI requests will use the on-device Qwen model."
+                            messages = messages + ("YOU" to command) + ("JARVIS" to reply)
+                            input = ""
+                            status = "OFFLINE AI SELECTED"
+                            speak(reply, language)
+                        } else {
+                            messages = messages + ("YOU" to command) + ("JARVIS" to "Offline AI is not loaded yet. I am preparing the Qwen model; please wait for the ready confirmation.")
+                            input = ""
+                            prepareOfflineQwen()
+                        }
+                        return
+                    }
+
+                    val modeStatusCommand = normalizedCommand in setOf(
+                        "mode status", "ai mode status", "current ai mode",
+                        "which mode are you in", "are you online",
+                        "are you connected to the online ai backend?"
+                    )
+                    if (modeStatusCommand) {
+                        val reply = when {
+                            aiMode == "offline" && offlineReady -> "Current mode: OFFLINE. The on-device Qwen model is loaded and ready."
+                            aiMode == "offline" -> "Current mode: OFFLINE selected. The on-device Qwen model is not ready yet."
+                            else -> "Current mode: ONLINE selected. This selects the Vercel/Groq backend, but a live connection has not yet been verified. Say 'check online backend' to test it."
+                        }
+                        messages = messages + ("YOU" to command) + ("JARVIS" to reply)
+                        input = ""
+                        status = "AI MODE STATUS"
+                        speak(reply, language)
+                        return
+                    }
+
+                    if (normalizedCommand in setOf(
+                        "check online backend", "test online connection",
+                        "verify online connection", "check backend connection"
+                    )) {
+                        val history = listOf("YOU" to "Reply with exactly: ONLINE_BACKEND_OK")
+                        messages = messages + ("YOU" to command)
+                        input = ""
+                        isLoading = true
+                        status = "VERIFYING VERCEL/GROQ BACKEND"
+                        askJarvis(history, assistant = "jarvis", maxTokens = 24) { result ->
+                            isLoading = false
+                            result.fold(
+                                onSuccess = {
+                                    val reply = "Online backend verified: the Vercel endpoint responded and the Groq AI service generated a reply. Current mode: ONLINE backend available."
+                                    messages = messages + ("JARVIS" to reply)
+                                    status = "ONLINE BACKEND VERIFIED"
+                                    speak(reply, language)
+                                },
+                                onFailure = { error ->
+                                    val reply = "Online backend verification failed: ${error.message ?: "connection error"}. Online mode remains selected, but the backend is currently unreachable."
+                                    messages = messages + ("JARVIS" to reply)
+                                    status = "ONLINE BACKEND UNAVAILABLE"
+                                    speak(reply, language)
+                                }
+                            )
+                        }
+                        return
+                    }
+                }
 
                 if (BuildConfig.FLAVOR == "jarvis" &&
                     command.lowercase(Locale.ROOT) in setOf(
@@ -653,11 +748,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     Spacer(Modifier.height(8.dp))
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         OutlinedButton(
-                                            onClick = { aiMode = "online"; status = "ONLINE AI SELECTED" },
+                                            onClick = { aiMode = "online"; getSharedPreferences("jarvis_ai_settings", MODE_PRIVATE).edit().putString("ai_mode", "online").apply(); status = "ONLINE AI SELECTED" },
                                             modifier = Modifier.weight(1f)
                                         ) { Text(if (aiMode == "online") "✓ ONLINE AI" else "ONLINE AI") }
                                         Button(
-                                            onClick = { if (offlineReady) { aiMode = "offline"; status = "OFFLINE AI SELECTED" } else prepareOfflineQwen() },
+                                            onClick = { if (offlineReady) { aiMode = "offline"; getSharedPreferences("jarvis_ai_settings", MODE_PRIVATE).edit().putString("ai_mode", "offline").apply(); status = "OFFLINE AI SELECTED" } else prepareOfflineQwen() },
                                             enabled = !offlineLoading,
                                             modifier = Modifier.weight(1f)
                                         ) { Text(if (offlineReady && aiMode == "offline") "✓ OFFLINE AI" else if (offlineReady) "OFFLINE AI" else "SET UP QWEN") }
