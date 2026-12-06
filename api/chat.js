@@ -191,10 +191,10 @@ export default async function handler(req, res) {
 
     const latestUserMessage = [...messages].reverse().find((item) => item?.role === "user")?.content || "";
     const asksTeamStructure =
-      /\\b(team|structure|roles?|assistants?|android|package|apk|communication|communicate)\\b/i.test(latestUserMessage) &&
+      /\b(team|structure|roles?|assistants?|android|package|apk|communication|communicate)\b/i.test(latestUserMessage) &&
       (
-        /\\b(?:four|4)\\s+(?:separate\\s+)?(?:android\\s+)?(?:assistants?|apks?|apps?)\\b/i.test(latestUserMessage) ||
-        /\\b(?:package names?|package ids?|application ids?|android packages?|communication method|inter[- ]app|all four)\\b/i.test(latestUserMessage) ||
+        /\b(?:four|4)\s+(?:separate\s+)?(?:android\s+)?(?:assistants?|apks?|apps?)\b/i.test(latestUserMessage) ||
+        /\b(?:package names?|package ids?|application ids?|android packages?|communication method|inter[- ]app|all four)\b/i.test(latestUserMessage) ||
         ["JARVIS", "ULTRON", "MAYA", "BIJLI"].every((name) => latestUserMessage.toUpperCase().includes(name))
       );
     const finalAnswer = assistant === "jarvis" && asksTeamStructure
