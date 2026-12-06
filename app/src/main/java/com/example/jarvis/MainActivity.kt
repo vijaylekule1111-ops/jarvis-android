@@ -57,6 +57,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import java.util.Locale
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONArray
@@ -282,6 +284,37 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     messages = messages + ("YOU" to command) + ("JARVIS" to reply)
                     input = ""
                     status = "KEYSTORE MAC SELF-TEST"
+                    speak(reply, language)
+                    return
+                }
+
+                val ledgerEntriesMatch = Regex(
+                    "^(?:show|display|list)\\s+(?:last\\s+)?(\\d{1,2})?\\s*(?:context\\s+)?ledger\\s+entries$",
+                    RegexOption.IGNORE_CASE
+                ).find(command.trim())
+                if (BuildConfig.FLAVOR == "jarvis" && ledgerEntriesMatch != null) {
+                    val requestedLimit = ledgerEntriesMatch.groupValues.getOrNull(1)
+                        ?.toIntOrNull() ?: 10
+                    val limit = requestedLimit.coerceIn(1, 100)
+                    val reply = runCatching {
+                        val verification = contextLedger.verify()
+                        check(verification.valid) { verification.message }
+                        val entries = contextLedger.getLastEntries(limit)
+                        if (entries.isEmpty()) {
+                            "Context ledger is valid, but it contains no entries."
+                        } else {
+                            val formatter = SimpleDateFormat("dd MMM yyyy HH:mm:ss", Locale.getDefault())
+                            "Context ledger: VALID. Showing ${entries.size} newest entries (newest first).\\n" +
+                                entries.joinToString("\\n\\n") { entry ->
+                                    "#${entry.sequence} | ${formatter.format(Date(entry.timestamp))} | ${entry.eventType} | ${entry.actor}\\n${entry.payload}"
+                                }
+                        }
+                    }.getOrElse { error ->
+                        "Could not retrieve context ledger entries: ${error.message ?: "Unknown ledger error"}"
+                    }
+                    messages = messages + ("YOU" to command) + ("JARVIS" to reply)
+                    input = ""
+                    status = "CONTEXT LEDGER ENTRIES"
                     speak(reply, language)
                     return
                 }
