@@ -274,7 +274,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         "ULTRON, MAYA और BIJLI के साथ टीम सहयोग, एक-दूसरे के जवाबों पर प्रतिक्रिया, सवाल और जरूरत पड़ने पर असहमति"
                     } else null
                 if (BuildConfig.FLAVOR == "jarvis" && !councilTopic.isNullOrBlank()) {
-                    val councilLanguage = if (meetingCommand.any { it in '\u0900'..'\u097F' }) "hi-IN" else language
+                    val councilLanguage = detectLanguageTag(meetingCommand)
                     messages = messages + ("YOU" to command) + ("JARVIS" to "टीम चर्चा शुरू कर रहा हूँ। सभी assistant एक-एक करके अपनी राय देंगे।")
                     input = ""
                     status = "INTELLIGENT TEAM COUNCIL"
@@ -309,7 +309,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 }
 
                 if (BuildConfig.FLAVOR == "jarvis" && shouldAutoRouteToTeam(meetingCommand)) {
-                    val councilLanguage = if (meetingCommand.any { it in '\u0900'..'\u097F' }) "hi-IN" else language
+                    val councilLanguage = detectLanguageTag(meetingCommand)
                     messages = messages + ("YOU" to command) + ("JARVIS" to "यह काम टीम के लिए उपयुक्त है। मैं इसे ULTRON, MAYA और BIJLI के साथ बाँटकर चर्चा शुरू कर रहा हूँ।")
                     input = ""
                     status = "AUTO TEAM COORDINATION"
@@ -1751,12 +1751,18 @@ private fun detectLanguageTag(text: String): String {
     val lower = text.lowercase(Locale.ROOT)
     val hasDevanagari = text.any { it in '\u0900'..'\u097F' }
     if (!hasDevanagari) return "en-IN"
+
+    // Prefer distinctive Marathi vocabulary and inflections over script-only detection.
     val marathiMarkers = listOf(
-        "आहे", "नाही", "मला", "तुम्ही", "काय", "कसे", "कशी", "करा",
-        "सांगा", "माझे", "माझा", "तुमचा", "तुमची", "पाहिजे", "होईल",
-        "आहोत", "झाले", "झालं", "करतो", "करते", "मराठी", "आणि", "म्हणजे"
+        "आहे", "आहेत", "नाही", "नाहीये", "मला", "तुम्हाला", "तुम्ही",
+        "माझे", "माझा", "माझी", "तुमचा", "तुमची", "तुमचे", "काय",
+        "कसा", "कशी", "कसे", "कसं", "उद्याच्या", "आजचा", "आजची",
+        "कामाचे", "नियोजन", "करून", "सांगा", "पाहिजे", "होईल",
+        "आहोत", "झाले", "झालं", "करतो", "करते", "करायचे", "करायचं",
+        "आणि", "म्हणजे", "म्हणून", "साठी", "बद्दल", "कृपया"
     )
-    return if (marathiMarkers.any { lower.contains(it) }) "mr-IN" else "hi-IN"
+    val marathiHits = marathiMarkers.count { lower.contains(it) }
+    return if (marathiHits > 0) "mr-IN" else "hi-IN"
 }
 
 private fun extractVisualDesignPrompt(command: String): String? {
