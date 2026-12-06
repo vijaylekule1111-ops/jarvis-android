@@ -81,6 +81,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var pendingTeamScript: String? = null
     private var pendingTeamIndex: Int = 0
     private var teamLanguageTag: String = "hi-IN"
+    private var councilTranscript by mutableStateOf<List<Pair<String, String>>>(emptyList())
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var startupAudioTrack: AudioTrack? = null
@@ -541,6 +542,24 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 }
                             }
                         }
+                        if (councilTranscript.isNotEmpty()) {
+                            Spacer(Modifier.height(12.dp))
+                            Card(Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = Panel),
+                                shape = RoundedCornerShape(16.dp)) {
+                                Column(Modifier.padding(14.dp)) {
+                                    Text("TEAM COUNCIL — WRITTEN DISCUSSION", color = Cyan,
+                                        fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                    Spacer(Modifier.height(10.dp))
+                                    councilTranscript.forEach { (speaker, line) ->
+                                        Text(speaker, color = Cyan, fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold)
+                                        Text(line, color = Color.White, fontSize = 14.sp,
+                                            modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
+                                    }
+                                }
+                            }
+                        }
                         generatedDesign?.let { bitmap ->
                             Spacer(Modifier.height(14.dp))
                             Card(Modifier.fillMaxWidth(),
@@ -705,6 +724,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun startIntelligentTeamCouncil(topic: String, language: String) {
+        councilTranscript = emptyList()
         val languageName = when (language) {
             "hi-IN" -> "Hindi"
             "mr-IN" -> "Marathi"
@@ -789,6 +809,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     .put("package", packageFor.getValue(speaker))
                     .put("line", line))
                 val updatedTranscript = transcript + (speaker to line)
+                runOnUiThread { councilTranscript = updatedTranscript }
                 if (index == speakers.lastIndex) {
                     speakTeamTurn(script.toString(), 0)
                 } else {
