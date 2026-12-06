@@ -62,6 +62,7 @@ import java.net.URL
 import org.json.JSONArray
 import org.json.JSONObject
 import com.example.jarvis.security.KeystoreMacManager
+import com.example.jarvis.security.SharedContextLedger
 
 private val Navy = Color(0xFF050B16)
 private val Panel = Color(0xFF0B1A2B)
@@ -77,6 +78,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         const val EXTRA_TEAM_INDEX = "com.example.jarvis.EXTRA_TEAM_INDEX"
     }
     private var offlineQwen: OfflineQwenEngine? = null
+    private val contextLedger by lazy { SharedContextLedger(this) }
     private var pendingExternalCommand by mutableStateOf<String?>(null)
     private var pendingIncomingReplyTo: String? = null
     private var pendingTeamScript: String? = null
@@ -280,6 +282,24 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     messages = messages + ("YOU" to command) + ("JARVIS" to reply)
                     input = ""
                     status = "KEYSTORE MAC SELF-TEST"
+                    speak(reply, language)
+                    return
+                }
+
+                if (BuildConfig.FLAVOR == "jarvis" &&
+                    command.lowercase(Locale.ROOT) in setOf("verify context ledger", "context ledger status", "ledger status")) {
+                    val result = runCatching { contextLedger.verify() }
+                    val reply = result.fold(
+                        onSuccess = { report ->
+                            "Context ledger: ${if (report.valid) "VALID" else "INVALID"}. Entries: ${report.entries}. Hardware-backed key: ${report.hardwareBacked}. ${report.message}"
+                        },
+                        onFailure = { error ->
+                            "Context ledger unavailable or verification failed: ${error.message ?: "Unknown Keystore error"}"
+                        }
+                    )
+                    messages = messages + ("YOU" to command) + ("JARVIS" to reply)
+                    input = ""
+                    status = "CONTEXT LEDGER VERIFICATION"
                     speak(reply, language)
                     return
                 }
@@ -778,8 +798,21 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         return patterns.any { it.containsMatchIn(command) }
     }
 
+    private fun recordCouncilLedgerEvent(eventType: String, actor: String, payload: String) {
+        if (BuildConfig.FLAVOR != "jarvis") return
+        runCatching { contextLedger.append(eventType, actor, payload) }
+            .onFailure { error ->
+                Toast.makeText(
+                    this,
+                    "Context ledger not written: ${error.message ?: "hardware-backed Keystore unavailable"}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+    }
+
     private fun startIntelligentTeamCouncil(topic: String, language: String) {
         councilTranscript = emptyList()
+        recordCouncilLedgerEvent("council.started", "JARVIS", topic.take(4000))
         val languageName = when (language) {
             "hi-IN" -> "Hindi"
             "mr-IN" -> "Marathi"
@@ -864,6 +897,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     .put("package", packageFor.getValue(speaker))
                     .put("line", line))
                 val updatedTranscript = transcript + (speaker to line)
+                recordCouncilLedgerEvent(
+                    if (index == speakers.lastIndex) "council.decision" else "council.turn",
+                    speaker,
+                    "Topic: ${topic.take(220)}\nTurn ${index + 1}: ${line.take(3500)}"
+                )
                 runOnUiThread { councilTranscript = updatedTranscript }
                 if (index == speakers.lastIndex) {
                     speakTeamTurn(script.toString(), 0)
