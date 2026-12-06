@@ -337,6 +337,30 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     return
                 }
 
+                val addLedgerEntryMatch = Regex(
+                    "^(?:add|write|record)\\s+context\\s+ledger\\s+(?:test\\s+)?entry\\s*:\\s*(.+)$",
+                    RegexOption.IGNORE_CASE
+                ).find(command.trim())
+                if (BuildConfig.FLAVOR == "jarvis" && addLedgerEntryMatch != null) {
+                    val payload = addLedgerEntryMatch.groupValues[1].trim()
+                    val reply = runCatching {
+                        require(payload.isNotBlank()) { "Ledger entry text cannot be blank." }
+                        val result = contextLedger.append("manual.entry", "USER", payload)
+                        val verification = contextLedger.verify()
+                        check(verification.valid && verification.entries == result.entries) {
+                            "Entry write did not pass read-back verification."
+                        }
+                        "Added and verified context ledger entry #${result.entries}: $payload"
+                    }.getOrElse { error ->
+                        "Context ledger entry was NOT added: ${error.message ?: "Unknown ledger error"}"
+                    }
+                    messages = messages + ("YOU" to command) + ("JARVIS" to reply)
+                    input = ""
+                    status = "CONTEXT LEDGER WRITE"
+                    speak(reply, language)
+                    return
+                }
+
                 if (command.startsWith("__INTERAPP_REPLY__:", ignoreCase = true)) {
                     val reply = command.substringAfter(":")
                     messages = messages + ("ASSISTANT REPLY" to reply)
