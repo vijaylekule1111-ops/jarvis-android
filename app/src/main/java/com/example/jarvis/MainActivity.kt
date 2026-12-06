@@ -932,7 +932,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private fun startIntelligentTeamCouncil(topic: String, language: String) {
         councilTranscript = emptyList()
         val sessionId = UUID.randomUUID().toString()
-        recordCouncilLedgerEvent("council.started", "JARVIS", "Council ID: $sessionId\\nTopic: ${topic.take(4000)}")
+        recordCouncilLedgerEvent("council.started", "JARVIS", "Council ID: $sessionId\nTopic: ${topic.take(4000)}")
         val languageName = when (language) {
             "hi-IN" -> "Hindi"
             "mr-IN" -> "Marathi"
@@ -948,7 +948,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         recordCouncilLedgerEvent(
             "council.selection",
             "JARVIS",
-            "Council ID: $sessionId\\nSelected participants: ${speakers.distinct().joinToString(", ")}. Topic: ${topic.take(220)}"
+            "Council ID: $sessionId\nSelected participants: ${speakers.distinct().joinToString(", ")}. Topic: ${topic.take(220)}"
         )
         requestCouncilTurn(
             topic = topic,
@@ -1062,7 +1062,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     recordCouncilLedgerEvent(
                         "council.failed",
                         "JARVIS",
-                        "Council ID: $sessionId\\nFailed at: $speaker\\nReason: empty response\\nTopic: ${topic.take(220)}"
+                        "Council ID: $sessionId\nFailed at: $speaker\nReason: empty response\nTopic: ${topic.take(220)}"
                     )
                     Toast.makeText(this, "$speaker returned an empty council response. Please try again.", Toast.LENGTH_LONG).show()
                     return@onSuccess
@@ -1074,7 +1074,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 recordCouncilLedgerEvent(
                     "council.turn",
                     speaker,
-                    "Council ID: $sessionId\\nTopic: ${topic.take(220)}\\nTurn ${index + 1}: ${line.take(3500)}"
+                    "Council ID: $sessionId\nTopic: ${topic.take(220)}\nTurn ${index + 1}: ${line.take(3500)}"
                 )
                 runOnUiThread { councilTranscript = updatedTranscript }
                 if (isClosing) {
@@ -1084,7 +1084,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         recordCouncilLedgerEvent(
                             "council.failed",
                             "JARVIS",
-                            "Council ID: $sessionId\\nParticipant mismatch. Selected: ${expectedParticipants.joinToString(", ")}. Actual turns: ${actualParticipants.joinToString(", ")}. Topic: ${topic.take(220)}"
+                            "Council ID: $sessionId\nParticipant mismatch. Selected: ${expectedParticipants.joinToString(", ")}. Actual turns: ${actualParticipants.joinToString(", ")}. Topic: ${topic.take(220)}"
                         )
                         Toast.makeText(this, "Team Council participant verification failed. The session was not marked complete.", Toast.LENGTH_LONG).show()
                         return@onSuccess
@@ -1092,12 +1092,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     recordCouncilLedgerEvent(
                         "council.decision",
                         "JARVIS",
-                        "Council ID: $sessionId\\nFinal decision: ${line.take(2500)}"
+                        "Council ID: $sessionId\nFinal decision: ${line.take(2500)}"
                     )
                     recordCouncilLedgerEvent(
                         "council.completed",
                         "JARVIS",
-                        "Council ID: $sessionId\\nCouncil completed with ${updatedTranscript.size} recorded turns. Selected and actual participants: ${actualParticipants.joinToString(", ")}. Topic: ${topic.take(220)}"
+                        "Council ID: $sessionId\nCouncil completed with ${updatedTranscript.size} recorded turns. Selected and actual participants: ${actualParticipants.joinToString(", ")}. Topic: ${topic.take(220)}"
                     )
                     speakTeamTurn(script.toString(), 0)
                 } else {
@@ -1107,7 +1107,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 recordCouncilLedgerEvent(
                     "council.failed",
                     "JARVIS",
-                    "Council ID: $sessionId\\nFailed at: $speaker\\nReason: ${error.message ?: "AI service error"}\\nRecorded turns: ${transcript.size}. Topic: ${topic.take(220)}"
+                    "Council ID: $sessionId\nFailed at: $speaker\nReason: ${error.message ?: "AI service error"}\nRecorded turns: ${transcript.size}. Topic: ${topic.take(220)}"
                 )
                 Toast.makeText(this, "Team Council stopped at $speaker: ${error.message ?: "AI service error"}", Toast.LENGTH_LONG).show()
             }
