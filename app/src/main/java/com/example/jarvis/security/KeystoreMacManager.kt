@@ -56,7 +56,7 @@ class KeystoreMacManager {
     fun computeMac(alias: String, data: ByteArray): ByteArray {
         require(data.size <= MAX_INPUT_BYTES) { "MAC input exceeds the 1 MiB limit." }
         val key = loadKey(alias)
-        return Mac.getInstance(HMAC_ALGORITHM, ANDROID_KEYSTORE).run {
+        return Mac.getInstance(HMAC_ALGORITHM).run {
             init(key)
             doFinal(data)
         }

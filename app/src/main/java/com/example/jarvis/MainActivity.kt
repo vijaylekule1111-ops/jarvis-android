@@ -57,11 +57,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import java.util.Locale
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONArray
 import org.json.JSONObject
 import com.example.jarvis.security.KeystoreMacManager
+import com.example.jarvis.security.SharedContextLedger
 
 private val Navy = Color(0xFF050B16)
 private val Panel = Color(0xFF0B1A2B)
@@ -77,6 +80,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         const val EXTRA_TEAM_INDEX = "com.example.jarvis.EXTRA_TEAM_INDEX"
     }
     private var offlineQwen: OfflineQwenEngine? = null
+    private val contextLedger by lazy { SharedContextLedger(this) }
     private var pendingExternalCommand by mutableStateOf<String?>(null)
     private var pendingIncomingReplyTo: String? = null
     private var pendingTeamScript: String? = null
@@ -284,6 +288,79 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     return
                 }
 
+                val ledgerEntriesMatch = Regex(
+                    "^(?:show|display|list)\\s+(?:last\\s+)?(\\d{1,2})?\\s*(?:context\\s+)?ledger\\s+entries$",
+                    RegexOption.IGNORE_CASE
+                ).find(command.trim())
+                if (BuildConfig.FLAVOR == "jarvis" && ledgerEntriesMatch != null) {
+                    val requestedLimit = ledgerEntriesMatch.groupValues.getOrNull(1)
+                        ?.toIntOrNull() ?: 10
+                    val limit = requestedLimit.coerceIn(1, 100)
+                    val reply = runCatching {
+                        val verification = contextLedger.verify()
+                        check(verification.valid) { verification.message }
+                        val entries = contextLedger.getLastEntries(limit)
+                        if (entries.isEmpty()) {
+                            "Context ledger is valid, but it contains no entries."
+                        } else {
+                            val formatter = SimpleDateFormat("dd MMM yyyy HH:mm:ss", Locale.getDefault())
+                            "Context ledger: VALID. Showing ${entries.size} newest entries (newest first).\\n" +
+                                entries.joinToString("\\n\\n") { entry ->
+                                    "#${entry.sequence} | ${formatter.format(Date(entry.timestamp))} | ${entry.eventType} | ${entry.actor}\\n${entry.payload}"
+                                }
+                        }
+                    }.getOrElse { error ->
+                        "Could not retrieve context ledger entries: ${error.message ?: "Unknown ledger error"}"
+                    }
+                    messages = messages + ("YOU" to command) + ("JARVIS" to reply)
+                    input = ""
+                    status = "CONTEXT LEDGER ENTRIES"
+                    speak(reply, language)
+                    return
+                }
+
+                if (BuildConfig.FLAVOR == "jarvis" &&
+                    command.lowercase(Locale.ROOT) in setOf("verify context ledger", "context ledger status", "ledger status")) {
+                    val result = runCatching { contextLedger.verify() }
+                    val reply = result.fold(
+                        onSuccess = { report ->
+                            "Context ledger: ${if (report.valid) "VALID" else "INVALID"}. Entries: ${report.entries}. Hardware-backed key: ${report.hardwareBacked}. ${report.message}"
+                        },
+                        onFailure = { error ->
+                            "Context ledger unavailable or verification failed: ${error.message ?: "Unknown Keystore error"}"
+                        }
+                    )
+                    messages = messages + ("YOU" to command) + ("JARVIS" to reply)
+                    input = ""
+                    status = "CONTEXT LEDGER VERIFICATION"
+                    speak(reply, language)
+                    return
+                }
+
+                val addLedgerEntryMatch = Regex(
+                    "^(?:add|write|record)\\s+context\\s+ledger\\s+(?:test\\s+)?entry\\s*:\\s*(.+)$",
+                    RegexOption.IGNORE_CASE
+                ).find(command.trim())
+                if (BuildConfig.FLAVOR == "jarvis" && addLedgerEntryMatch != null) {
+                    val payload = addLedgerEntryMatch.groupValues[1].trim()
+                    val reply = runCatching {
+                        require(payload.isNotBlank()) { "Ledger entry text cannot be blank." }
+                        val result = contextLedger.append("manual.entry", "USER", payload)
+                        val verification = contextLedger.verify()
+                        check(verification.valid && verification.entries == result.entries) {
+                            "Entry write did not pass read-back verification."
+                        }
+                        "Added and verified context ledger entry #${result.entries}: $payload"
+                    }.getOrElse { error ->
+                        "Context ledger entry was NOT added: ${error.message ?: "Unknown ledger error"}"
+                    }
+                    messages = messages + ("YOU" to command) + ("JARVIS" to reply)
+                    input = ""
+                    status = "CONTEXT LEDGER WRITE"
+                    speak(reply, language)
+                    return
+                }
+
                 if (command.startsWith("__INTERAPP_REPLY__:", ignoreCase = true)) {
                     val reply = command.substringAfter(":")
                     messages = messages + ("ASSISTANT REPLY" to reply)
@@ -321,9 +398,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         .containsMatchIn(meetingCommand) ||
                     Regex("^(?:बातचीत|चर्चा|काउंसिल|मीटिंग|बहस)\\s+शुरू\\s+करो.*$", RegexOption.IGNORE_CASE)
                         .containsMatchIn(meetingCommand)
-                val councilTopic = Regex("^(?:start team council|team council|team council about|council about)\\s+(.+)$", RegexOption.IGNORE_CASE)
-                    .find(meetingCommand)?.groupValues?.get(1)?.trim()
-                    ?: if (hindiTeamCommand) {
+                val councilMatch = Regex(
+                    "^(?:(?:please\\s+)?(?:start|begin|convene)\\s+(?:the\\s+)?team\\s+council|(?:let'?s\\s+)?convene\\s+(?:the\\s+)?team\\s+council|team\\s+council|council)(?:\\s+(?:about\\s+)?(.+))?$",
+                    RegexOption.IGNORE_CASE
+                ).find(meetingCommand)
+                val councilTopic = councilMatch?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() }
+                    ?: if (councilMatch != null) {
+                        "Review current project status, identify blockers and risks, agree the next 30-day priorities, and assign measurable action items across JARVIS, ULTRON, MAYA, and BIJLI."
+                    } else if (hindiTeamCommand) {
                         "ULTRON, MAYA और BIJLI के साथ टीम सहयोग, एक-दूसरे के जवाबों पर प्रतिक्रिया, सवाल और जरूरत पड़ने पर असहमति"
                     } else null
                 if (BuildConfig.FLAVOR == "jarvis" && !councilTopic.isNullOrBlank()) {
@@ -778,8 +860,21 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         return patterns.any { it.containsMatchIn(command) }
     }
 
+    private fun recordCouncilLedgerEvent(eventType: String, actor: String, payload: String) {
+        if (BuildConfig.FLAVOR != "jarvis") return
+        runCatching { contextLedger.append(eventType, actor, payload) }
+            .onFailure { error ->
+                Toast.makeText(
+                    this,
+                    "Context ledger not written: ${error.message ?: "hardware-backed Keystore unavailable"}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+    }
+
     private fun startIntelligentTeamCouncil(topic: String, language: String) {
         councilTranscript = emptyList()
+        recordCouncilLedgerEvent("council.started", "JARVIS", topic.take(4000))
         val languageName = when (language) {
             "hi-IN" -> "Hindi"
             "mr-IN" -> "Marathi"
@@ -864,8 +959,18 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     .put("package", packageFor.getValue(speaker))
                     .put("line", line))
                 val updatedTranscript = transcript + (speaker to line)
+                recordCouncilLedgerEvent(
+                    if (index == speakers.lastIndex) "council.decision" else "council.turn",
+                    speaker,
+                    "Topic: ${topic.take(220)}\nTurn ${index + 1}: ${line.take(3500)}"
+                )
                 runOnUiThread { councilTranscript = updatedTranscript }
                 if (index == speakers.lastIndex) {
+                    recordCouncilLedgerEvent(
+                        "council.completed",
+                        "JARVIS",
+                        "Council completed with ${updatedTranscript.size} recorded turns. Topic: ${topic.take(220)}"
+                    )
                     speakTeamTurn(script.toString(), 0)
                 } else {
                     requestCouncilTurn(topic, languageName, index + 1, updatedTranscript, script)
