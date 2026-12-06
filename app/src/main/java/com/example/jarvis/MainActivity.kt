@@ -59,6 +59,7 @@ import androidx.core.content.ContextCompat
 import java.util.Locale
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.UUID
 import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONArray
@@ -517,7 +518,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     messages = messages + ("YOU" to command) + ("JARVIS" to "I'll bring the team together for a debate about: $debateTopic")
                     input = ""
                     status = "AI TEAM DEBATE"
-                    startSmartTeamDebate(debateTopic, language)
+                    startIntelligentTeamCouncil(debateTopic, language)
                     return
                 }
                 val discussionTopic = Regex("^(?:team discuss|discuss with team|team conversation about|team talk about)\\s+(.+)$", RegexOption.IGNORE_CASE)
@@ -526,7 +527,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     messages = messages + ("YOU" to command) + ("JARVIS" to "I'll ask the whole team to discuss: $discussionTopic")
                     input = ""
                     status = "AI TEAM DISCUSSION"
-                    startSmartTeamDiscussion(discussionTopic, language)
+                    startIntelligentTeamCouncil(discussionTopic, language)
                     return
                 }
                 if (BuildConfig.FLAVOR == "jarvis" &&
@@ -906,47 +907,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun startSmartTeamDiscussion(topic: String, language: String) {
-        val languageName = "the same language as the user's original topic/request. Automatically distinguish Hindi from Marathi even when both use Devanagari; do not assume Hindi based on script alone"
-        val prompt = """
-            Create a short, useful team discussion about this topic: $topic
-            Write exactly four separate lines, one per assistant, in this exact order:
-            JARVIS: ...
-            ULTRON: ...
-            MAYA: ...
-            BIJLI: ...
-            Each assistant must add a distinct practical viewpoint, not merely repeat the others.
-            Keep each line to one or two short sentences. Do not add a title, bullets, markdown, or any extra text.
-            Write all four lines in $languageName.
-        """.trimIndent()
-        askJarvis(listOf("YOU" to prompt)) { result ->
-            result.onSuccess { reply ->
-                val linePattern = Regex("^\\s*(JARVIS|ULTRON|MAYA|BIJLI)\\s*[:：-]\\s*(.+?)\\s*$",
-                    setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
-                val responses = linePattern.findAll(reply).associate {
-                    it.groupValues[1].uppercase(Locale.ROOT) to it.groupValues[2].trim()
-                }
-                val packages = listOf(
-                    "JARVIS" to "com.example.jarvis",
-                    "ULTRON" to "com.example.ultron",
-                    "MAYA" to "com.example.maya",
-                    "BIJLI" to "com.example.bijli"
-                )
-                if (packages.any { responses[it.first].isNullOrBlank() }) {
-                    Toast.makeText(this, "The AI team discussion format was incomplete. Please try again.", Toast.LENGTH_LONG).show()
-                    return@onSuccess
-                }
-                val script = JSONArray()
-                packages.forEach { (name, packageName) ->
-                    script.put(JSONObject().put("package", packageName).put("line", responses.getValue(name)))
-                }
-                speakTeamTurn(script.toString(), 0)
-            }.onFailure {
-                Toast.makeText(this, "I couldn't generate the team discussion. Check the internet connection and try again.", Toast.LENGTH_LONG).show()
-            }
-        }
-    }
-
     private fun shouldAutoRouteToTeam(command: String): Boolean {
         val patterns = listOf(
             // Security and risk requests must enter the council so ULTRON can be selected.
@@ -971,7 +931,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun startIntelligentTeamCouncil(topic: String, language: String) {
         councilTranscript = emptyList()
-        recordCouncilLedgerEvent("council.started", "JARVIS", topic.take(4000))
+        val sessionId = UUID.randomUUID().toString()
+        recordCouncilLedgerEvent("council.started", "JARVIS", "Council ID: $sessionId\\nTopic: ${topic.take(4000)}")
         val languageName = when (language) {
             "hi-IN" -> "Hindi"
             "mr-IN" -> "Marathi"
@@ -987,11 +948,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         recordCouncilLedgerEvent(
             "council.selection",
             "JARVIS",
-            "Selected participants: ${speakers.distinct().joinToString(", ")}. Topic: ${topic.take(220)}"
+            "Council ID: $sessionId\\nSelected participants: ${speakers.distinct().joinToString(", ")}. Topic: ${topic.take(220)}"
         )
         requestCouncilTurn(
             topic = topic,
             languageName = languageName,
+            sessionId = sessionId,
             speakers = speakers,
             index = 0,
             transcript = emptyList(),
@@ -1035,6 +997,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private fun requestCouncilTurn(
         topic: String,
         languageName: String,
+        sessionId: String,
         speakers: List<String>,
         index: Int,
         transcript: List<Pair<String, String>>,
@@ -1096,6 +1059,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     .removePrefix("$speaker：")
                     .trim()
                 if (line.isBlank()) {
+                    recordCouncilLedgerEvent(
+                        "council.failed",
+                        "JARVIS",
+                        "Council ID: $sessionId\\nFailed at: $speaker\\nReason: empty response\\nTopic: ${topic.take(220)}"
+                    )
                     Toast.makeText(this, "$speaker returned an empty council response. Please try again.", Toast.LENGTH_LONG).show()
                     return@onSuccess
                 }
@@ -1104,22 +1072,43 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     .put("line", line))
                 val updatedTranscript = transcript + (speaker to line)
                 recordCouncilLedgerEvent(
-                    if (isClosing) "council.decision" else "council.turn",
+                    "council.turn",
                     speaker,
-                    "Topic: ${topic.take(220)}\nTurn ${index + 1}: ${line.take(3500)}"
+                    "Council ID: $sessionId\\nTopic: ${topic.take(220)}\\nTurn ${index + 1}: ${line.take(3500)}"
                 )
                 runOnUiThread { councilTranscript = updatedTranscript }
                 if (isClosing) {
+                    val expectedParticipants = speakers.distinct()
+                    val actualParticipants = updatedTranscript.map { it.first }.distinct()
+                    if (actualParticipants != expectedParticipants) {
+                        recordCouncilLedgerEvent(
+                            "council.failed",
+                            "JARVIS",
+                            "Council ID: $sessionId\\nParticipant mismatch. Selected: ${expectedParticipants.joinToString(", ")}. Actual turns: ${actualParticipants.joinToString(", ")}. Topic: ${topic.take(220)}"
+                        )
+                        Toast.makeText(this, "Team Council participant verification failed. The session was not marked complete.", Toast.LENGTH_LONG).show()
+                        return@onSuccess
+                    }
+                    recordCouncilLedgerEvent(
+                        "council.decision",
+                        "JARVIS",
+                        "Council ID: $sessionId\\nFinal decision: ${line.take(2500)}"
+                    )
                     recordCouncilLedgerEvent(
                         "council.completed",
                         "JARVIS",
-                        "Council completed with ${updatedTranscript.size} recorded turns. Participants: ${speakers.distinct().joinToString(", ")}. Topic: ${topic.take(220)}"
+                        "Council ID: $sessionId\\nCouncil completed with ${updatedTranscript.size} recorded turns. Selected and actual participants: ${actualParticipants.joinToString(", ")}. Topic: ${topic.take(220)}"
                     )
                     speakTeamTurn(script.toString(), 0)
                 } else {
-                    requestCouncilTurn(topic, languageName, speakers, index + 1, updatedTranscript, script)
+                    requestCouncilTurn(topic, languageName, sessionId, speakers, index + 1, updatedTranscript, script)
                 }
             }.onFailure { error ->
+                recordCouncilLedgerEvent(
+                    "council.failed",
+                    "JARVIS",
+                    "Council ID: $sessionId\\nFailed at: $speaker\\nReason: ${error.message ?: "AI service error"}\\nRecorded turns: ${transcript.size}. Topic: ${topic.take(220)}"
+                )
                 Toast.makeText(this, "Team Council stopped at $speaker: ${error.message ?: "AI service error"}", Toast.LENGTH_LONG).show()
             }
         }
