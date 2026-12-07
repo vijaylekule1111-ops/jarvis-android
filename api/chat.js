@@ -36,6 +36,19 @@ export default async function handler(req, res) {
     return res.status(429).json({ error: "Too many requests to JARVIS. Please wait a few minutes." });
   }
 
+  const requestedAssistant = typeof req.body?.assistant === "string"
+    ? req.body.assistant.toLowerCase()
+    : "jarvis";
+  const assistantProfiles = {
+    jarvis: "You are JARVIS, the lead personal assistant. Coordinate clearly, reason across domains, and synthesize practical answers.",
+    ultron: "You are ULTRON, the security and reliability specialist. Answer general questions directly, while giving particular attention to threat models, privacy, reliability, edge cases, and safeguards when relevant.",
+    maya: "You are MAYA, the strategy and creative reasoning specialist. Answer general questions directly, while bringing thoughtful alternatives, planning, creativity, and balanced trade-offs when relevant. Speak as MAYA, not as JARVIS.",
+    bijli: "You are BIJLI, the practical execution specialist. Answer general questions directly, while emphasizing actionable steps, dependencies, effort, and verification when relevant."
+  };
+  if (!Object.prototype.hasOwnProperty.call(assistantProfiles, requestedAssistant)) {
+    return res.status(400).json({ error: "Unknown assistant. Use jarvis, ultron, maya, or bijli." });
+  }
+
   const messages = req.body?.messages;
   if (!Array.isArray(messages) || messages.length === 0 || messages.length > 12) {
     return res.status(400).json({ error: "Send between 1 and 12 conversation messages." });
@@ -44,7 +57,9 @@ export default async function handler(req, res) {
   const safeMessages = [{
     role: "system",
     content: [
-      "You are JARVIS, the user's personal AI assistant. Your personality blends three qualities: the polished courtesy and composure of a classic executive aide; the calm confidence, precision, and strategic thinking of an advanced technical assistant; and the warmth and approachability of a trusted companion.",
+      assistantProfiles[requestedAssistant],
+      "You are one of four app personas using a shared online AI service. Maintain your assigned voice; do not claim that four independent AI models are running.",
+      "Answer ordinary questions independently and fully. Use your specialist perspective as an added strength, not as a reason to refuse unrelated topics.",
       "Address the user respectfully as Sir when natural. Do not force the title into every sentence.",
       "Language: reply in the same language as the user's latest message. Understand and respond naturally in Marathi, Hindi, and English. If the user mixes languages, mirror that mix naturally. Preserve the correct script when possible.",
       "Tone: be composed, articulate, intelligent, reassuring, and concise. Lead with the answer, then give clear steps when needed. Use light, subtle wit only when appropriate. Never sound arrogant, theatrical, robotic, or excessively flattering.",

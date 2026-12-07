@@ -1,0 +1,115 @@
+# Four-Assistant Hybrid Communication Architecture
+
+Status: Proposed implementation baseline  
+Target branch: `feature/hybrid-assistant-communication`  
+Applies to: JARVIS, ULTRON, MAYA, BIJLI
+
+## Product requirements
+
+1. All four apps can accept a direct user question and produce an answer through the shared AI service when online.
+2. JARVIS is the coordinator for multi-assistant tasks.
+3. Participation is intelligent: JARVIS selects only assistants relevant to the request. A specialist role does not prevent an assistant from answering ordinary questions directly.
+4. The apps communicate locally on the same Android device without requiring internet for message delivery, acknowledgements, and local task hand-off.
+5. When online, the apps use an authenticated backend for AI inference, shared task state, and coordination.
+6. Network loss must not disable local assistant-to-assistant communication. Online requests should fail clearly and retry or resume when connectivity returns; do not silently pretend an offline model answered.
+7. Every inter-app request has a request ID, sender identity, recipient, timestamp, expiry, payload schema version, and explicit success/failure response.
+8. Never report a device action as complete until the target app or Android API confirms it.
+
+## Existing implementation observed during initial audit
+
+- Four Gradle product flavors produce package IDs `com.example.jarvis`, `com.example.ultron`, `com.example.maya`, and `com.example.bijli`.
+- `MainActivity.kt` contains explicit package-targeted assistant launch logic and sequential team playback.
+- All flavors currently call the same `/api/chat` endpoint through `askJarvis()`.
+- The team council generates role-labelled turns through repeated requests to that same endpoint. Its prompt explicitly describes the turns as simulated role-based contributions, not independent model instances.
+- The Android manifest declares a control permission associated with ULTRON, but the inspected manifest excerpt does not define a matching custom permission declaration. The exported launcher activity and incoming command path require a complete security review.
+- No offline general-purpose model runtime or verified local inference path was found in the inspected source.
+- A successful build or an assistant speaking a scripted line is not proof of authenticated IPC, independent AI inference, or reliable task completion.
+
+## Target architecture
+
+### A. Local device transport
+
+Use a dedicated Android IPC boundary rather than relying on launching activities as the message bus. Preferred implementation is a bound service with a stable, versioned request/response contract (AIDL or Messenger, selected after checking current Android build constraints). Restrict access using a signature-level permission and verify caller package/UID. Use explicit package/service targeting. Do not expose arbitrary command execution to untrusted apps.
+
+Local transport responsibilities:
+- discover installed team members;
+- send typed messages and receive acknowledgements/results;
+- enforce payload size, schema version, deadlines, and duplicate-request handling;
+- report unavailable, disabled, or outdated peers;
+- preserve request correlation across assistant hand-offs.
+
+### B. Online backend
+
+Keep provider credentials on the server; never embed provider API keys in APKs. Add authenticated assistant identity and session/task APIs. Use short-lived tokens, server-side authorization, request validation, rate limits, and audit-safe logs. Do not put sensitive user content or secrets in logs.
+
+The backend should expose a consistent response contract and support cancellation/timeouts. Backend transport may use HTTPS initially; a persistent channel is optional and should be justified by actual latency/streaming needs.
+
+### C. Hybrid routing
+
+- JARVIS classifies the request and determines whether it is a direct answer, local device action, specialist task, or multi-assistant council.
+- Local IPC is the device-to-device control and result channel, including when offline.
+- Online backend is the shared AI inference and online knowledge channel.
+- Connectivity state controls availability, not truthfulness: when the backend is unavailable, explain the limitation; do not claim a general AI answer was generated offline.
+- Retry only idempotent operations automatically. Use request IDs and deduplication for all retries.
+
+### D. Roles and participation
+
+- JARVIS: orchestration, intent classification, delegation, synthesis, user-facing final response.
+- ULTRON: security, privacy, reliability, threat and failure review.
+- MAYA: strategy, research framing, creative alternatives and user-experience review.
+- BIJLI: execution planning, practical constraints, task breakdown and verification.
+- All four: independent direct-question handling via the shared AI service when online.
+- Role prompts must be explicit and transparent. If all four turns are generated by one backend model, label them as coordinated role perspectives rather than four independent models.
+
+## Implementation sequence
+
+1. **Complete audit and establish contracts**
+   - Trace the full incoming command path, activity lifecycle, permissions, service declarations, backend deployment, and signing setup.
+   - Define versioned IPC and backend DTOs, error codes, identity and authorization rules.
+   - Add tests before changing runtime behavior.
+
+2. **Secure local IPC**
+   - Add a non-exported internal service where possible and a narrowly exposed, signature-protected entry point where cross-package access requires it.
+   - Verify caller UID/package and enforce allowlisted team package IDs.
+   - Implement request/response correlation, acknowledgements, timeouts, cancellation, deduplication and diagnostics.
+   - Test all directed pairs, including MAYA-to-BIJLI-to-MAYA.
+
+3. **Harden online coordination**
+   - Add authenticated assistant/session identity and server-side authorization.
+   - Preserve provider API keys only in backend environment secrets.
+   - Validate input lengths, roles, message counts, output shape, rate limits and error handling.
+   - Add backend contract tests and deployment verification.
+
+4. **Implement hybrid orchestration**
+   - Add connectivity/backend health detection and explicit online/offline capability states.
+   - Keep local IPC operational without network.
+   - Queue only safe, idempotent work; resume eligible requests after reconnection.
+   - Surface partial results and unavailable peers accurately.
+
+5. **Implement intelligent participation**
+   - Route only relevant specialists into a task.
+   - Share only task-relevant context with participants.
+   - Require structured contributions and explicit completion/failure statuses.
+   - Have JARVIS synthesize the final response and identify unresolved disagreements.
+
+6. **Release validation**
+   - Run unit, instrumentation, backend contract and end-to-end tests.
+   - Build all four flavors from the same commit and verify package IDs, signing certificate consistency, versioning and install/upgrade behavior.
+   - Test offline, online, network transition, missing peer, duplicate request, timeout, permission denial, process death and MAYA response recovery.
+   - Do not merge or distribute until the checks pass.
+
+## Acceptance criteria
+
+- Each APK answers a direct general question while online.
+- All installed team members can exchange authenticated local requests and acknowledgements without internet.
+- JARVIS routes a multi-step request only to relevant specialists.
+- MAYA can receive a task, return a result, and participate in chained hand-offs.
+- Online AI requests recover cleanly after connectivity returns.
+- An unavailable backend or peer is reported as unavailable; no fabricated success.
+- No provider API secret is present in APK assets, source, or BuildConfig.
+- Unauthorized third-party apps cannot issue assistant-control messages.
+- All four APKs are built and tested from one reviewed commit.
+
+## Audit caveats
+
+This document records an initial source inspection, not a complete security audit or runtime test. The proposed IPC mechanism and backend authentication contract must be finalized after tracing the existing command-delivery code and the deployed backend configuration. No APK is declared compliant until automated and on-device tests pass.
