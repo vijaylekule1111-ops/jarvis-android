@@ -146,10 +146,11 @@ export default async function handler(req, res) {
   }
 
   const latestUserMessage = [...messages].reverse().find((item) => item?.role === "user")?.content || "";
-  const needsFreshSearch = /\b(latest|today|current|currently|breaking|recent|news|politic(?:s|al)|election|current affairs|this week|right now|as of today|newest|update)\b/i.test(latestUserMessage);
+  const locationTopic = /\b(location|places?|nearby|near me|popular places|tourist attractions|sightseeing|restaurants?|hotels?|hospitals?|shopping|fuel stations?|directions|distance|map|travel|visit|things to do)\b/i.test(latestUserMessage);
+  const needsFreshSearch = /\b(latest|today|current|currently|breaking|recent|news|politic(?:s|al)|election|current affairs|this week|right now|as of today|newest|update|location|places?|nearby|near me|popular places|tourist attractions|sightseeing|restaurants?|hotels?|hospitals?|shopping|fuel stations?|directions|distance|map|travel|visit|things to do|social media|instagram|facebook|youtube|tiktok|linkedin|official handle)\b/i.test(latestUserMessage);
   const newsTopic = /\b(news|politic(?:s|al)|election|current affairs|breaking|headlines)\b/i.test(latestUserMessage);
 
-  const wantsVisuals = /\b(explain|describe|report|research|how does|how do|what is|what are|diagram|visual|picture|image|architecture|technology|science|history|compare|analysis)\b/i.test(latestUserMessage);
+  const wantsVisuals = /\b(explain|describe|report|research|how does|how do|what is|what are|diagram|visual|picture|image|architecture|technology|science|history|compare|analysis|location|places?|nearby|popular places|tourist attractions|sightseeing|travel|visit)\b/i.test(latestUserMessage);
 
   async function fetchTopicImages() {
     if (!process.env.SERPER_API_KEY || !wantsVisuals) return [];
@@ -184,7 +185,9 @@ export default async function handler(req, res) {
     try {
       const endpoint = newsTopic
         ? "https://google.serper.dev/news"
-        : "https://google.serper.dev/search";
+        : locationTopic
+          ? "https://google.serper.dev/places"
+          : "https://google.serper.dev/search";
       const response = await fetch(endpoint, {
         method: "POST",
         headers: {
@@ -208,16 +211,20 @@ export default async function handler(req, res) {
         return { provider: null, results: [], error: `Serper HTTP ${response.status}` };
       }
 
-      const items = newsTopic ? data.news : data.organic;
-      const results = (Array.isArray(items) ? items : []).slice(0, 5).map((item) => ({
+      const items = newsTopic ? data.news : locationTopic ? data.places : data.organic;
+      const results = (Array.isArray(items) ? items : []).slice(0, 7).map((item) => ({
         provider: "Serper",
-        title: String(item.title || "Source").slice(0, 180),
-        url: String(item.link || "").slice(0, 500),
+        title: String(item.title || item.name || "Source").slice(0, 180),
+        url: String(item.link || item.website || item.url || "").slice(0, 500),
         published: String(item.date || "date not provided").slice(0, 100),
-        excerpt: String(item.snippet || item.description || "").slice(0, 900)
-      })).filter((item) => item.url.startsWith("https://") || item.url.startsWith("http://"));
+        excerpt: String([item.snippet, item.description, item.address, item.category,
+          item.rating ? "Rating: " + item.rating : "",
+          item.ratingCount ? "Reviews: " + item.ratingCount : "",
+          item.phoneNumber ? "Phone: " + item.phoneNumber : ""
+        ].filter(Boolean).join(" • ")).slice(0, 900)
+      })).filter((item) => !item.url || item.url.startsWith("https://") || item.url.startsWith("http://"));
 
-      console.info("Live search diagnostic:", JSON.stringify({ assistant, configured: true, topic: newsTopic ? "news" : "web", httpStatus: response.status, resultCount: results.length }));
+      console.info("Live search diagnostic:", JSON.stringify({ assistant, configured: true, topic: newsTopic ? "news" : locationTopic ? "places" : "web", httpStatus: response.status, resultCount: results.length }));
       return { provider: results.length ? "Serper" : null, results };
     } catch (error) {
       console.error("Serper network error:", error?.message || error);
@@ -255,6 +262,8 @@ export default async function handler(req, res) {
             "Answer using these results when relevant. Distinguish verified facts from analysis. Explain disagreements between sources.",
             "Cite factual claims with numbered markers such as [1], and finish with a Sources list containing exact titles and URLs.",
             "Never invent publication dates, facts, sources, or URLs. If evidence is insufficient, say so.",
+            locationTopic ? "LOCATION RESEARCH: Prioritize the exact city, area, or landmark named by the user. Organize popular attractions and nearby services clearly; include addresses, ratings and opening details only when returned by sources. Provide map links when available. Do not imply continuous tracking. Current-device location is available only if the Android app explicitly supplies coordinates after user permission." : "",
+            "IMAGE AND SOCIAL PROFILE SAFETY: Describe visible non-sensitive image content and extract visible text, usernames, URLs or QR contents when supplied by the app. Never identify a person from their face or infer identity/social accounts from an image. Research official public social accounts only when the user independently provides the person's or organization's name or an exact public identifier; distinguish verified accounts from unverified matches.",
             search.summary ? `Search summary: ${search.summary}` : "",
             sourceText
           ].filter(Boolean).join("\\n\\n")
