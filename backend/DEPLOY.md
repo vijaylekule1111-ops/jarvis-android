@@ -31,3 +31,14 @@ Success response:
 ```
 
 The endpoint limits message count and length and includes a basic per-instance request throttle. This in-memory throttle is best-effort and is not a substitute for a persistent rate limiter or provider-side spending controls. Before sharing the app publicly, add stronger abuse protection and monitor API usage. Keep your API key private.
+
+
+## Live web research (Build 231)
+
+The Android chat endpoint can enrich time-sensitive questions (latest news, politics, current affairs, elections, and recent updates) with Tavily search results. To enable it:
+
+1. Create a Tavily account and generate an API key in its dashboard.
+2. In Vercel Project Settings → Environment Variables, add `TAVILY_API_KEY` with the key value.
+3. Redeploy the Vercel project so the serverless function receives the new variable.
+
+The key stays on the server and is never shipped inside APKs. If it is not configured, the assistant is instructed not to pretend it searched or invent current events. Search provider usage may incur charges according to the Tavily plan.
