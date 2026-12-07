@@ -79,6 +79,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     companion object {
         const val EXTRA_VOICE_COMMAND = "com.example.jarvis.EXTRA_VOICE_COMMAND"
         const val EXTRA_REPLY_TO_PACKAGE = "com.example.jarvis.EXTRA_REPLY_TO_PACKAGE"
+        const val EXTRA_MESSAGE_ID = "com.example.jarvis.EXTRA_MESSAGE_ID"
+        const val EXTRA_SENDER_ID = "com.example.jarvis.EXTRA_SENDER_ID"
         const val EXTRA_TEAM_SCRIPT = "com.example.jarvis.EXTRA_TEAM_SCRIPT"
         const val EXTRA_TEAM_INDEX = "com.example.jarvis.EXTRA_TEAM_INDEX"
     }
@@ -86,6 +88,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private val contextLedger by lazy { SharedContextLedger(this) }
     private var pendingExternalCommand by mutableStateOf<String?>(null)
     private var pendingIncomingReplyTo: String? = null
+    private var pendingIncomingMessageId: String? = null
+    private var pendingExternalMessageId: String? = null
+    private var pendingExternalSender: String? = null
     private var pendingTeamScript: String? = null
     private var pendingTeamIndex: Int = 0
     private var teamLanguageTag: String = "hi-IN"
@@ -168,6 +173,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         pendingExternalCommand = intent.getStringExtra(EXTRA_VOICE_COMMAND)
         pendingIncomingReplyTo = intent.getStringExtra(EXTRA_REPLY_TO_PACKAGE)
+        pendingIncomingMessageId = intent.getStringExtra(EXTRA_MESSAGE_ID)
+        pendingExternalMessageId = intent.getStringExtra(EXTRA_MESSAGE_ID)
+        pendingExternalSender = intent.getStringExtra(EXTRA_SENDER_ID)
         pendingTeamScript = intent.getStringExtra(EXTRA_TEAM_SCRIPT)
         pendingTeamIndex = intent.getIntExtra(EXTRA_TEAM_INDEX, 0)
         tts = TextToSpeech(this, this)
@@ -459,11 +467,26 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     return
                 }
 
+                if (command.startsWith("__INTERAPP_ACK__:", ignoreCase = true)) {
+                    val messageId = command.substringAfter(":").trim()
+                    val sender = pendingExternalSender?.substringAfterLast(".")?.uppercase(Locale.ROOT) ?: "ASSISTANT"
+                    messages = messages + ("DELIVERY ACK" to "$sender received message ${messageId.take(8)}.")
+                    input = ""
+                    status = "MESSAGE DELIVERED • $sender"
+                    pendingExternalMessageId = null
+                    pendingExternalSender = null
+                    return
+                }
+
                 if (command.startsWith("__INTERAPP_REPLY__:", ignoreCase = true)) {
-                    val reply = command.substringAfter(":")
-                    messages = messages + ("ASSISTANT REPLY" to reply)
+                    val reply = command.substringAfter(":").trim()
+                    val sender = pendingExternalSender?.substringAfterLast(".")?.uppercase(Locale.ROOT) ?: "ASSISTANT"
+                    val messageId = pendingExternalMessageId?.take(8)?.let { " • $it" } ?: ""
+                    messages = messages + ("$sender REPLY$messageId" to reply)
                     input = ""
                     status = "INTER-APP REPLY RECEIVED"
+                    pendingExternalMessageId = null
+                    pendingExternalSender = null
                     speak(reply, language)
                     return
                 }
@@ -658,16 +681,24 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         messages = messages + ("JARVIS" to finalReply)
                         status = if (aiMode == "offline") "OFFLINE AI RESPONSE READY" else "AI RESPONSE READY"
                         val replyTo = pendingIncomingReplyTo
+                        val messageId = pendingIncomingMessageId
                         pendingIncomingReplyTo = null
+                        pendingIncomingMessageId = null
                         if (!replyTo.isNullOrBlank()) {
-                            try { sendAssistantReply(replyTo, finalReply) } catch (_: Exception) {
+                            try { sendAssistantReply(replyTo, finalReply, messageId) } catch (_: Exception) {
                                 Toast.makeText(this@MainActivity, "Could not return the assistant reply to JARVIS.", Toast.LENGTH_LONG).show()
                             }
                         }
                         speak(finalReply, detectLanguageTag(command + " " + finalReply))
                     }.onFailure { error ->
-                        messages = messages + ("JARVIS" to ("Sorry, Sir. " + (error.message ?: "Connection failed.")))
+                        val failureReply = "Sorry, Sir. " + (error.message ?: "Connection failed.")
+                        messages = messages + ("JARVIS" to failureReply)
                         status = "AI ERROR"
+                        val replyTo = pendingIncomingReplyTo
+                        val messageId = pendingIncomingMessageId
+                        pendingIncomingReplyTo = null
+                        pendingIncomingMessageId = null
+                        if (!replyTo.isNullOrBlank()) runCatching { sendAssistantReply(replyTo, failureReply, messageId) }
                         setOrbState(WakeWordService.STATE_IDLE)
                     }
                 }
@@ -687,8 +718,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
 
             val incomingVoiceCommand = pendingExternalCommand
-            LaunchedEffect(incomingVoiceCommand) {
+            val incomingMessageId = pendingIncomingMessageId
+            LaunchedEffect(incomingVoiceCommand, incomingMessageId) {
                 if (!incomingVoiceCommand.isNullOrBlank()) {
+                    val replyTo = pendingIncomingReplyTo
+                    if (!replyTo.isNullOrBlank() && !incomingMessageId.isNullOrBlank() && BuildConfig.FLAVOR != "jarvis") {
+                        runCatching { sendAssistantAck(replyTo, incomingMessageId) }
+                    }
                     val deactivateThisApp = when (BuildConfig.FLAVOR) {
                         "ultron" -> incomingVoiceCommand.equals("deactivate ultron", ignoreCase = true)
                         "maya" -> incomingVoiceCommand.equals("deactivate maya", ignoreCase = true)
@@ -1336,13 +1372,20 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
         }
 
+        val directMessage = Regex("\\bsend\\s+(?:a\\s+)?(?:(?:private|direct)\\s+)?message\\s+to\\s+(ultron|maya|bijli)(?:\\s+only)?\\b(.*)$", RegexOption.IGNORE_CASE or RegexOption.DOT_MATCHES_ALL)
+            .find(normalized)
         val delegated = Regex("^(?:tell|ask|command)\\s+(ultron|maya|bijli)\\s+(?:to\\s+)?(.+)$", RegexOption.IGNORE_CASE)
             .find(normalized)
             ?: Regex("^(ultron|maya|bijli)[, ]+(.+)$", RegexOption.IGNORE_CASE).find(normalized)
             ?: Regex("^send\\s+(?:a\\s+)?(?:test\\s+)?message\\s+to\\s+(ultron|maya|bijli)(?:\\s+using\\s+inter-app\\s+communication)?(?:\\s+(?:saying|that\\s+says)\\s+(.+))?[.!]?$", RegexOption.IGNORE_CASE).find(normalized)
-            ?: return null
-        val target = delegated.groupValues[1].lowercase(Locale.ROOT)
-        val forwarded = delegated.groupValues[2].trim().ifBlank {
+        val target = (directMessage?.groupValues?.get(1) ?: delegated?.groupValues?.get(1))
+            ?.lowercase(Locale.ROOT) ?: return null
+        val rawForwarded = if (directMessage != null) {
+            val body = directMessage.groupValues[2]
+            Regex("(?is)\\bask\\s*:\\s*(.*)$").find(body)?.groupValues?.get(1) ?: body
+        } else delegated?.groupValues?.get(2).orEmpty()
+        val stopAt = Regex("(?i)\\b(?:reply directly|do not ask|show the actual|report back)\\b").find(rawForwarded)?.range?.first ?: rawForwarded.length
+        val forwarded = rawForwarded.substring(0, stopAt).trim().trim('.', ':', ' ', '\\n', '\\r').ifBlank {
             "JARVIS connection test: reply with your assistant name and confirm you received this message."
         }
         if (forwarded.isBlank()) return null
@@ -1350,16 +1393,17 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         // is inactive: the user may have opened that assistant directly. Attempt
         // the explicit inter-app launch and command delivery instead.
         return try {
-            sendAssistantCommand(assistants.getValue(target), target, forwarded, "com.example.jarvis")
+            val messageId = sendAssistantCommand(assistants.getValue(target), target, forwarded, "com.example.jarvis")
             prefs.edit().putBoolean(target, true).apply()
-            "Sent your request to $target. Its AI reply will be returned to JARVIS."
+            "Sent your request to $target. Delivery acknowledgement and its actual AI reply will be returned to JARVIS. Message ID: ${messageId.take(8)}."
         } catch (_: Exception) {
             prefs.edit().putBoolean(target, false).apply()
             "I could not reach $target. Please open its app once and try again, Sir."
         }
     }
 
-    private fun sendAssistantCommand(packageName: String, assistant: String, command: String, replyToPackage: String? = null) {
+    private fun sendAssistantCommand(packageName: String, assistant: String, command: String, replyToPackage: String? = null): String {
+        val messageId = java.util.UUID.randomUUID().toString()
         // Launch the known exported activity explicitly. This avoids package-visibility
         // lookup failures on Android while keeping each flavor's application ID distinct.
         val launch = Intent(Intent.ACTION_MAIN).apply {
@@ -1369,15 +1413,32 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
         if (command != "__ACTIVATE__") launch.putExtra(EXTRA_VOICE_COMMAND, command)
         if (!replyToPackage.isNullOrBlank()) launch.putExtra(EXTRA_REPLY_TO_PACKAGE, replyToPackage)
+        launch.putExtra(EXTRA_MESSAGE_ID, messageId)
+        launch.putExtra(EXTRA_SENDER_ID, BuildConfig.APPLICATION_ID)
+        startActivity(launch)
+        return messageId
+    }
+
+    private fun sendAssistantAck(packageName: String, messageId: String) {
+        val launch = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+            component = ComponentName(packageName, "com.example.jarvis.MainActivity")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra(EXTRA_VOICE_COMMAND, "__INTERAPP_ACK__:$messageId")
+            putExtra(EXTRA_MESSAGE_ID, messageId)
+            putExtra(EXTRA_SENDER_ID, BuildConfig.APPLICATION_ID)
+        }
         startActivity(launch)
     }
 
-    private fun sendAssistantReply(packageName: String, reply: String) {
+    private fun sendAssistantReply(packageName: String, reply: String, messageId: String?) {
         val launch = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_LAUNCHER)
             component = ComponentName(packageName, "com.example.jarvis.MainActivity")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             putExtra(EXTRA_VOICE_COMMAND, "__INTERAPP_REPLY__:$reply")
+            if (!messageId.isNullOrBlank()) putExtra(EXTRA_MESSAGE_ID, messageId)
+            putExtra(EXTRA_SENDER_ID, BuildConfig.APPLICATION_ID)
         }
         startActivity(launch)
     }
@@ -1387,6 +1448,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         setIntent(intent)
         pendingExternalCommand = intent.getStringExtra(EXTRA_VOICE_COMMAND)
         pendingIncomingReplyTo = intent.getStringExtra(EXTRA_REPLY_TO_PACKAGE)
+        pendingIncomingMessageId = intent.getStringExtra(EXTRA_MESSAGE_ID)
+        pendingExternalMessageId = intent.getStringExtra(EXTRA_MESSAGE_ID)
+        pendingExternalSender = intent.getStringExtra(EXTRA_SENDER_ID)
         val incomingTeamScript = intent.getStringExtra(EXTRA_TEAM_SCRIPT)
         if (!incomingTeamScript.isNullOrBlank()) {
             teamLanguageTag = languageTag
