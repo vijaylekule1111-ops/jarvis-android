@@ -188,6 +188,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             var input by remember { mutableStateOf("") }
             var status by remember { mutableStateOf("SYSTEM STANDBY") }
             var isLoading by remember { mutableStateOf(false) }
+            var skipAutoRouteOnce by remember { mutableStateOf(false) }
             var aiMode by remember { mutableStateOf(if (BuildConfig.FLAVOR == "jarvis") getSharedPreferences("jarvis_ai_settings", MODE_PRIVATE).getString("ai_mode", "online") ?: "online" else "online") }
             var offlineReady by remember { mutableStateOf(false) }
             var offlineLoading by remember { mutableStateOf(false) }
@@ -709,12 +710,73 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     return
                 }
 
-                if (BuildConfig.FLAVOR == "jarvis" && shouldAutoRouteToTeam(meetingCommand)) {
-                    val councilLanguage = detectLanguageTag(meetingCommand)
-                    messages = messages + ("YOU" to command) + ("JARVIS" to "यह काम टीम के लिए उपयुक्त है। मैं इसे ULTRON, MAYA और BIJLI के साथ बाँटकर चर्चा शुरू कर रहा हूँ।")
+                if (BuildConfig.FLAVOR == "jarvis" && !skipAutoRouteOnce) {
+                    // AI selects the best path: JARVIS, one real specialist APK, or all three.
+                    messages = messages + ("YOU" to command) + ("JARVIS" to "Checking which response path will give you the best answer...")
                     input = ""
-                    status = "AUTO TEAM COORDINATION"
-                    startIntelligentTeamCouncil(command, councilLanguage)
+                    isLoading = true
+                    status = "AI ROUTER • ANALYSING REQUEST"
+                    val routingPrompt = """
+                        You are the request-routing controller for a four-app Android assistant system.
+                        Choose exactly ONE route:
+                        DIRECT, ULTRON, MAYA, BIJLI, or TEAM.
+
+                        DIRECT: ordinary factual questions, explanations, translations, summaries, simple advice, and conversation.
+                        ULTRON: cybersecurity, software engineering, Android debugging, technical architecture, device/network troubleshooting, and technical risk analysis.
+                        MAYA: planning, research synthesis, comparisons, education, writing strategy, organization, and balanced decision analysis.
+                        BIJLI: practical execution, step-by-step operations, app/device actions, implementation checklists, and testing.
+                        TEAM: genuinely complex, multi-disciplinary design/build/research/strategy tasks where independent specialist contributions materially improve the answer. Do not choose TEAM merely because the user mentions the team.
+                        Safety-critical or urgent requests: DIRECT, so JARVIS can respond immediately.
+                        Return only one route word, with no explanation or punctuation.
+
+                        USER REQUEST:
+                        \${command.take(3500)}
+                    """.trimIndent()
+                    askJarvis(listOf("YOU" to routingPrompt), assistant = "jarvis", maxTokens = 24) { routeResult ->
+                        isLoading = false
+                        val routeText = routeResult.getOrNull()?.trim()?.uppercase(Locale.ROOT)
+                            ?.replace(Regex("[^A-Z]"), "").orEmpty()
+                        val route = listOf("DIRECT", "ULTRON", "MAYA", "BIJLI", "TEAM")
+                            .firstOrNull { routeText.contains(it) } ?: "DIRECT"
+                        when (route) {
+                            "DIRECT" -> {
+                                messages = messages + ("JARVIS" to "JARVIS will answer this request directly.")
+                                skipAutoRouteOnce = true
+                                submitCommand(command)
+                                skipAutoRouteOnce = false
+                            }
+                            "TEAM" -> {
+                                messages = messages + ("JARVIS" to "This needs multiple specialists. Contacting the real ULTRON, MAYA and BIJLI apps one by one.")
+                                submitCommand("ask team independently: $command")
+                            }
+                            else -> {
+                                val target = when (route) {
+                                    "ULTRON" -> Triple("ULTRON", "com.example.ultron", "ultron")
+                                    "MAYA" -> Triple("MAYA", "com.example.maya", "maya")
+                                    else -> Triple("BIJLI", "com.example.bijli", "bijli")
+                                }
+                                val (name, packageName, assistantId) = target
+                                val specialistPrompt = """
+                                    You are $name, answering from your own installed Android assistant app.
+                                    JARVIS selected you as the best specialist for this request.
+                                    Give a complete, accurate, useful answer. Be clear about uncertainty.
+                                    Do not claim that other assistants answered.
+                                    User request:
+                                    \${command.take(3500)}
+                                """.trimIndent()
+                                try {
+                                    val messageId = sendAssistantCommand(packageName, assistantId, specialistPrompt, "com.example.jarvis")
+                                    messages = messages + ("JARVIS" to "Routed to $name. Waiting for its actual reply from the installed app (message \${messageId.take(8)}).")
+                                    status = "AI ROUTER • WAITING FOR $name"
+                                } catch (error: Exception) {
+                                    messages = messages + ("JARVIS" to "Could not contact $name (\${error.message ?: "launch failed"}). JARVIS will answer directly instead.")
+                                    skipAutoRouteOnce = true
+                                    submitCommand(command)
+                                    skipAutoRouteOnce = false
+                                }
+                            }
+                        }
+                    }
                     return
                 }
 
