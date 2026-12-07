@@ -36,17 +36,10 @@ android {
         versionCode = 1
         versionName = "0.1.0"
     }
-    signingConfigs {
-        create("stable") {
-            storeFile = file(System.getenv("ANDROID_KEYSTORE_PATH") ?: error("ANDROID_KEYSTORE_PATH is required"))
-            storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: error("ANDROID_KEYSTORE_PASSWORD is required")
-            keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: error("ANDROID_KEY_ALIAS is required")
-            keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: error("ANDROID_KEY_PASSWORD is required")
-        }
-    }
+    // Use the standard Android debug signing configuration for CI test builds.
     buildTypes {
         getByName("debug") {
-            signingConfig = signingConfigs.getByName("stable")
+            // Keep the Android Gradle Plugin's default debug signing configuration.
         }
     }
     buildFeatures { compose = true; buildConfig = true }
@@ -66,4 +59,5 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("com.github.vijaylekule1111-ops:openwakeword-android:5fe0124273c1e3f1ca65a6d200df084a525a346e")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    testImplementation("junit:junit:4.13.2")
 }
