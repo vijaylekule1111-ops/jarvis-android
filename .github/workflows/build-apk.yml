@@ -19,6 +19,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Validate backend JavaScript syntax
+        run: |
+          node --check api/chat.js
+          node --check api/design.js
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
