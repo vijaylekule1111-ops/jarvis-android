@@ -97,6 +97,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var councilTranscript by mutableStateOf<List<Pair<String, String>>>(emptyList())
     private val pendingTeamQuestionIds = mutableMapOf<String, String>()
     private var teamQuestionReceived = 0
+    private var activeTeamQuestion: String? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var startupAudioTrack: AudioTrack? = null
@@ -524,8 +525,41 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         councilTranscript = councilTranscript + (correlatedTeamName to reply)
                         status = "TEAM ANSWERS • $teamQuestionReceived/3"
                         if (teamQuestionReceived == 3) {
-                            messages = messages + ("JARVIS" to "All three specialist answers have arrived. Each answer is shown separately in the Team Council panel.")
-                            status = "TEAM QUESTION COMPLETE"
+                            val originalQuestion = activeTeamQuestion ?: "Summarize the three specialist answers."
+                            val synthesisHistory = mutableListOf<Pair<String, String>>()
+                            synthesisHistory.add("YOU" to """
+                                The user's original question:
+                                $originalQuestion
+
+                                Combine the following three independent, actual specialist APK replies into one complete answer.
+                                Preserve important differences, resolve contradictions carefully, identify any uncertainty,
+                                and give a practical conclusion. Do not invent facts or claim tests that were not done.
+                            """.trimIndent())
+                            councilTranscript.forEach { (specialist, answer) ->
+                                synthesisHistory.add(specialist to "Actual reply from $specialist APK:\n$answer")
+                            }
+                            messages = messages + ("JARVIS" to "All three actual specialist answers arrived. JARVIS is combining them into your final answer.")
+                            isLoading = true
+                            status = "TEAM QUESTION • SYNTHESIZING"
+                            askJarvis(synthesisHistory, assistant = "jarvis") { synthesis ->
+                                isLoading = false
+                                synthesis.fold(
+                                    onSuccess = { finalAnswer ->
+                                        messages = messages + ("JARVIS • FINAL TEAM ANSWER" to finalAnswer)
+                                        status = "TEAM QUESTION COMPLETE"
+                                        activeTeamQuestion = null
+                                        speak(finalAnswer, detectLanguageTag(originalQuestion + " " + finalAnswer))
+                                    },
+                                    onFailure = { error ->
+                                        val fullReport = councilTranscript.joinToString("\n\n") { (specialist, answer) ->
+                                            "$specialist:\n$answer"
+                                        }
+                                        messages = messages + ("JARVIS • TEAM REPORT" to "All three actual specialist replies arrived, but the final synthesis request failed (${error.message ?: "AI service unavailable"}). Here are their complete replies:\n\n$fullReport")
+                                        status = "TEAM ANSWERS RECEIVED • SYNTHESIS UNAVAILABLE"
+                                        activeTeamQuestion = null
+                                    }
+                                )
+                            }
                         }
                         speak("$correlatedTeamName has sent its answer.", language)
                     } else {
@@ -581,6 +615,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     )
                     councilTranscript = emptyList()
                     teamQuestionReceived = 0
+                    activeTeamQuestion = command
                     messages = messages + ("YOU" to command) + ("JARVIS" to "Sending your question to the three specialist apps. I will count only their actual correlated AI answers.")
                     input = ""
                     status = "TEAM QUESTION • CONTACTING"
