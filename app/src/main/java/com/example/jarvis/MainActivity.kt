@@ -1385,7 +1385,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             Regex("(?is)\\bask\\s*:\\s*(.*)$").find(body)?.groupValues?.get(1) ?: body
         } else delegated?.groupValues?.get(2).orEmpty()
         val stopAt = Regex("(?i)\\b(?:reply directly|do not ask|show the actual|report back)\\b").find(rawForwarded)?.range?.first ?: rawForwarded.length
-        val forwarded = rawForwarded.substring(0, stopAt).trim().trim('.', ':', ' ', '\\n', '\\r').ifBlank {
+        val forwarded = rawForwarded.substring(0, stopAt).trim().trim('.', ':', ' ', '\n', '\r').ifBlank {
             "JARVIS connection test: reply with your assistant name and confirm you received this message."
         }
         if (forwarded.isBlank()) return null
