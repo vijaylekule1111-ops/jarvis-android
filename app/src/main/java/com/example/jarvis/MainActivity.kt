@@ -2398,7 +2398,7 @@ private fun LinkedAssistantText(text: String, modifier: Modifier = Modifier) {
                     MarkdownInlineText(bullet.groupValues[1], Modifier.weight(1f))
                 }
                 numbered != null -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("\${numbered.groupValues[1]}.", color = Color(0xFF65DFFF), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("${numbered.groupValues[1]}.", color = Color(0xFF65DFFF), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     MarkdownInlineText(numbered.groupValues[2], Modifier.weight(1f))
                 }
                 else -> MarkdownInlineText(trimmed)
