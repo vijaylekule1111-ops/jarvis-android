@@ -9,6 +9,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.MediaStore
+import android.location.LocationManager
+import android.location.Location
 import android.content.pm.PackageManager
 import android.provider.ContactsContract
 import android.os.Bundle
@@ -27,6 +29,7 @@ import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -68,6 +71,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.google.mlkit.vision.barcode.BarcodeScanning
 import java.util.Locale
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -204,6 +211,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             var offlineLoading by remember { mutableStateOf(false) }
             var offlineProgressText by remember { mutableStateOf("Qwen model not installed in JARVIS yet.") }
             var generatedDesign by remember { mutableStateOf<Bitmap?>(null) }
+            var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
+            var imageScanStatus by remember { mutableStateOf("") }
+            var locationStatus by remember { mutableStateOf("Location is off until you request it.") }
             var messages by remember {
                 val assistantName = when (BuildConfig.FLAVOR) {
                     "ultron" -> "ULTRON"
@@ -220,6 +230,71 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 mutableStateOf(listOf(assistantName to initialMessage))
             }
             languageTag = language
+
+            fun scanSelectedImage(uri: Uri) {
+                selectedImageUri = uri
+                imageScanStatus = "Reading visible text and QR/barcodes…"
+                Thread {
+                    try {
+                        val image = InputImage.fromFilePath(this@MainActivity, uri)
+                        val textTask = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).process(image)
+                        val barcodeTask = BarcodeScanning.getClient().process(image)
+                        com.google.android.gms.tasks.Tasks.whenAllComplete(textTask, barcodeTask).addOnCompleteListener {
+                            val textResult = if (textTask.isSuccessful) textTask.result?.text.orEmpty() else ""
+                            val codes = if (barcodeTask.isSuccessful) barcodeTask.result.orEmpty().mapNotNull { it.rawValue }.distinct() else emptyList()
+                            runOnUiThread {
+                                val extracted = buildString {
+                                    if (textResult.isNotBlank()) append("VISIBLE TEXT (OCR):\\n").append(textResult.take(6000))
+                                    if (codes.isNotEmpty()) {
+                                        if (isNotEmpty()) append("\\n\\n")
+                                        append("QR / BARCODE CONTENTS:\\n").append(codes.joinToString("\\n").take(3000))
+                                    }
+                                }
+                                if (extracted.isBlank()) {
+                                    imageScanStatus = "No readable text or QR/barcode was found. This scan does not identify people."
+                                    Toast.makeText(this@MainActivity, imageScanStatus, Toast.LENGTH_LONG).show()
+                                } else {
+                                    imageScanStatus = "Text and code scan complete. Review the extracted content in the message."
+                                    submitCommand("Please analyse this image using the extracted information. Describe only visible non-sensitive content; do not identify any person.\\n\\n$extracted")
+                                }
+                            }
+                        }
+                    } catch (error: Exception) {
+                        runOnUiThread {
+                            imageScanStatus = "Could not read this image: ${error.message ?: "unsupported file"}"
+                        }
+                    }
+                }.start()
+            }
+
+            val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                if (uri != null) scanSelectedImage(uri)
+            }
+            val locationPermissionLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestMultiplePermissions()
+            ) { grants ->
+                val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                    grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+                if (granted) {
+                    try {
+                        val manager = getSystemService(LOCATION_SERVICE) as LocationManager
+                        val location = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
+                            .firstNotNullOfOrNull { provider ->
+                                if (manager.isProviderEnabled(provider)) manager.getLastKnownLocation(provider) else null
+                            }
+                        if (location != null) {
+                            locationStatus = "One-time location shared for this search."
+                            submitCommand("Find popular attractions and useful places near these coordinates: ${location.latitude}, ${location.longitude}. Include map links and do not track me.")
+                        } else {
+                            locationStatus = "Permission granted, but no recent location is available. Turn on device location and try again, or enter a place name."
+                        }
+                    } catch (error: Exception) {
+                        locationStatus = "Could not access location: ${error.message ?: "try manual place search"}"
+                    }
+                } else {
+                    locationStatus = "Location permission denied. You can still search any place by typing its name."
+                }
+            }
 
             fun prepareOfflineQwen() {
                 if (offlineLoading || offlineReady) return
@@ -1117,6 +1192,29 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send)
                         )
+                        Spacer(Modifier.height(8.dp))
+                        selectedImageUri?.let { uri ->
+                            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel)) {
+                                Column(Modifier.padding(10.dp)) {
+                                    AsyncImage(model = uri, contentDescription = "Selected image for text and QR scanning",
+                                        modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp), contentScale = ContentScale.Fit)
+                                    Text(imageScanStatus, color = Muted, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { imagePicker.launch("image/*") }, modifier = Modifier.weight(1f)) {
+                                Text("SCAN IMAGE")
+                            }
+                            OutlinedButton(onClick = {
+                                locationStatus = "Requesting one-time location permission…"
+                                locationPermissionLauncher.launch(arrayOf(
+                                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                                    Manifest.permission.ACCESS_FINE_LOCATION
+                                ))
+                            }, modifier = Modifier.weight(1f)) { Text("NEAR MY LOCATION") }
+                        }
+                        Text(locationStatus, color = Muted, fontSize = 10.sp)
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = { submitCommand(input) },
