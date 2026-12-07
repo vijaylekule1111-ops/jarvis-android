@@ -3,8 +3,10 @@ name: Build JARVIS, ULTRON, MAYA and BIJLI APKs
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [ "main" ]
   push:
-    branches: [ "main", "feature/four-assistant-communication", "feature/jarvis-offline-qwen", "feature/shared-context-ledger", "feature/shared-assistant-communication", "feature/build180-preserved-upgrade" ]
+    branches: [ "main", "feature/four-assistant-communication", "feature/jarvis-offline-qwen", "feature/shared-context-ledger", "feature/shared-assistant-communication", "feature/build180-preserved-upgrade", "feature/build-186-power-hud-secure-ipc" ]
 
 jobs:
   build:
@@ -27,8 +29,26 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "8.9"
-      - name: Build debug APKs
+      - name: Prepare stable signing key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "Missing GitHub Actions secret: ANDROID_KEYSTORE_BASE64"
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/jarvis-team-release.jks"
+          chmod 600 "$RUNNER_TEMP/jarvis-team-release.jks"
+      - name: Build signed APKs
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/jarvis-team-release.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          test -n "$ANDROID_KEY_ALIAS"
+          test -n "$ANDROID_KEY_PASSWORD"
           gradle --no-daemon :app:assembleJarvisDebug :app:assembleUltronDebug :app:assembleMayaDebug :app:assembleBijliDebug
       - name: Upload JARVIS APK
         uses: actions/upload-artifact@v4

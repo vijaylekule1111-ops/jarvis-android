@@ -79,6 +79,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     companion object {
         const val EXTRA_VOICE_COMMAND = "com.example.jarvis.EXTRA_VOICE_COMMAND"
         const val EXTRA_REPLY_TO_PACKAGE = "com.example.jarvis.EXTRA_REPLY_TO_PACKAGE"
+        const val EXTRA_MESSAGE_ID = "com.example.jarvis.EXTRA_MESSAGE_ID"
+        const val EXTRA_SENDER_ID = "com.example.jarvis.EXTRA_SENDER_ID"
         const val EXTRA_TEAM_SCRIPT = "com.example.jarvis.EXTRA_TEAM_SCRIPT"
         const val EXTRA_TEAM_INDEX = "com.example.jarvis.EXTRA_TEAM_INDEX"
     }
@@ -86,6 +88,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private val contextLedger by lazy { SharedContextLedger(this) }
     private var pendingExternalCommand by mutableStateOf<String?>(null)
     private var pendingIncomingReplyTo: String? = null
+    private var pendingIncomingMessageId: String? = null
+    private var pendingExternalMessageId: String? = null
+    private var pendingExternalSender: String? = null
     private var pendingTeamScript: String? = null
     private var pendingTeamIndex: Int = 0
     private var teamLanguageTag: String = "hi-IN"
@@ -168,6 +173,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         pendingExternalCommand = intent.getStringExtra(EXTRA_VOICE_COMMAND)
         pendingIncomingReplyTo = intent.getStringExtra(EXTRA_REPLY_TO_PACKAGE)
+        pendingIncomingMessageId = intent.getStringExtra(EXTRA_MESSAGE_ID)
+        pendingExternalMessageId = intent.getStringExtra(EXTRA_MESSAGE_ID)
+        pendingExternalSender = intent.getStringExtra(EXTRA_SENDER_ID)
         pendingTeamScript = intent.getStringExtra(EXTRA_TEAM_SCRIPT)
         pendingTeamIndex = intent.getIntExtra(EXTRA_TEAM_INDEX, 0)
         tts = TextToSpeech(this, this)
@@ -459,11 +467,28 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     return
                 }
 
+                if (command.startsWith("__INTERAPP_ACK__:", ignoreCase = true)) {
+                    val messageId = command.substringAfter(":").trim()
+                    val sender = pendingExternalSender?.substringAfterLast(".")?.uppercase(Locale.ROOT) ?: "ASSISTANT"
+                    messages = messages + ("DELIVERY ACK" to "$sender received message ${messageId.take(8)}.")
+                    input = ""
+                    status = "MESSAGE DELIVERED • $sender"
+                    pendingExternalMessageId = null
+                    pendingExternalSender = null
+                    pendingIncomingMessageId = null
+                    return
+                }
+
                 if (command.startsWith("__INTERAPP_REPLY__:", ignoreCase = true)) {
-                    val reply = command.substringAfter(":")
-                    messages = messages + ("ASSISTANT REPLY" to reply)
+                    val reply = command.substringAfter(":").trim()
+                    val sender = pendingExternalSender?.substringAfterLast(".")?.uppercase(Locale.ROOT) ?: "ASSISTANT"
+                    val messageId = pendingExternalMessageId?.take(8)?.let { " • $it" } ?: ""
+                    messages = messages + ("$sender REPLY$messageId" to reply)
                     input = ""
                     status = "INTER-APP REPLY RECEIVED"
+                    pendingExternalMessageId = null
+                    pendingExternalSender = null
+                    pendingIncomingMessageId = null
                     speak(reply, language)
                     return
                 }
@@ -658,16 +683,24 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         messages = messages + ("JARVIS" to finalReply)
                         status = if (aiMode == "offline") "OFFLINE AI RESPONSE READY" else "AI RESPONSE READY"
                         val replyTo = pendingIncomingReplyTo
+                        val messageId = pendingIncomingMessageId
                         pendingIncomingReplyTo = null
+                        pendingIncomingMessageId = null
                         if (!replyTo.isNullOrBlank()) {
-                            try { sendAssistantReply(replyTo, finalReply) } catch (_: Exception) {
+                            try { sendAssistantReply(replyTo, finalReply, messageId) } catch (_: Exception) {
                                 Toast.makeText(this@MainActivity, "Could not return the assistant reply to JARVIS.", Toast.LENGTH_LONG).show()
                             }
                         }
                         speak(finalReply, detectLanguageTag(command + " " + finalReply))
                     }.onFailure { error ->
-                        messages = messages + ("JARVIS" to ("Sorry, Sir. " + (error.message ?: "Connection failed.")))
+                        val failureReply = "Sorry, Sir. " + (error.message ?: "Connection failed.")
+                        messages = messages + ("JARVIS" to failureReply)
                         status = "AI ERROR"
+                        val replyTo = pendingIncomingReplyTo
+                        val messageId = pendingIncomingMessageId
+                        pendingIncomingReplyTo = null
+                        pendingIncomingMessageId = null
+                        if (!replyTo.isNullOrBlank()) runCatching { sendAssistantReply(replyTo, failureReply, messageId) }
                         setOrbState(WakeWordService.STATE_IDLE)
                     }
                 }
@@ -687,8 +720,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
 
             val incomingVoiceCommand = pendingExternalCommand
-            LaunchedEffect(incomingVoiceCommand) {
+            val incomingMessageId = pendingIncomingMessageId
+            LaunchedEffect(incomingVoiceCommand, incomingMessageId) {
                 if (!incomingVoiceCommand.isNullOrBlank()) {
+                    val replyTo = pendingIncomingReplyTo
+                    if (!replyTo.isNullOrBlank() && !incomingMessageId.isNullOrBlank() && BuildConfig.FLAVOR != "jarvis") {
+                        runCatching { sendAssistantAck(replyTo, incomingMessageId) }
+                    }
                     val deactivateThisApp = when (BuildConfig.FLAVOR) {
                         "ultron" -> incomingVoiceCommand.equals("deactivate ultron", ignoreCase = true)
                         "maya" -> incomingVoiceCommand.equals("deactivate maya", ignoreCase = true)
@@ -1336,13 +1374,20 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
         }
 
+        val directMessage = Regex("\\bsend\\s+(?:a\\s+)?(?:(?:private|direct)\\s+)?message\\s+to\\s+(ultron|maya|bijli)(?:\\s+only)?\\b(.*)$", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+            .find(normalized)
         val delegated = Regex("^(?:tell|ask|command)\\s+(ultron|maya|bijli)\\s+(?:to\\s+)?(.+)$", RegexOption.IGNORE_CASE)
             .find(normalized)
             ?: Regex("^(ultron|maya|bijli)[, ]+(.+)$", RegexOption.IGNORE_CASE).find(normalized)
             ?: Regex("^send\\s+(?:a\\s+)?(?:test\\s+)?message\\s+to\\s+(ultron|maya|bijli)(?:\\s+using\\s+inter-app\\s+communication)?(?:\\s+(?:saying|that\\s+says)\\s+(.+))?[.!]?$", RegexOption.IGNORE_CASE).find(normalized)
-            ?: return null
-        val target = delegated.groupValues[1].lowercase(Locale.ROOT)
-        val forwarded = delegated.groupValues[2].trim().ifBlank {
+        val target = (directMessage?.groupValues?.get(1) ?: delegated?.groupValues?.get(1))
+            ?.lowercase(Locale.ROOT) ?: return null
+        val rawForwarded = if (directMessage != null) {
+            val body = directMessage.groupValues[2]
+            Regex("(?is)\\bask\\s*:\\s*(.*)$").find(body)?.groupValues?.get(1) ?: body
+        } else delegated?.groupValues?.get(2).orEmpty()
+        val stopAt = Regex("(?i)\\b(?:reply directly|do not ask|show the actual|report back)\\b").find(rawForwarded)?.range?.first ?: rawForwarded.length
+        val forwarded = rawForwarded.substring(0, stopAt).trim().trim('.', ':', ' ', '\n', '\r').ifBlank {
             "JARVIS connection test: reply with your assistant name and confirm you received this message."
         }
         if (forwarded.isBlank()) return null
@@ -1350,16 +1395,17 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         // is inactive: the user may have opened that assistant directly. Attempt
         // the explicit inter-app launch and command delivery instead.
         return try {
-            sendAssistantCommand(assistants.getValue(target), target, forwarded, "com.example.jarvis")
+            val messageId = sendAssistantCommand(assistants.getValue(target), target, forwarded, "com.example.jarvis")
             prefs.edit().putBoolean(target, true).apply()
-            "Sent your request to $target. Its AI reply will be returned to JARVIS."
+            "Sent your request to $target. Delivery acknowledgement and its actual AI reply will be returned to JARVIS. Message ID: ${messageId.take(8)}."
         } catch (_: Exception) {
             prefs.edit().putBoolean(target, false).apply()
             "I could not reach $target. Please open its app once and try again, Sir."
         }
     }
 
-    private fun sendAssistantCommand(packageName: String, assistant: String, command: String, replyToPackage: String? = null) {
+    private fun sendAssistantCommand(packageName: String, assistant: String, command: String, replyToPackage: String? = null): String {
+        val messageId = java.util.UUID.randomUUID().toString()
         // Launch the known exported activity explicitly. This avoids package-visibility
         // lookup failures on Android while keeping each flavor's application ID distinct.
         val launch = Intent(Intent.ACTION_MAIN).apply {
@@ -1369,15 +1415,32 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
         if (command != "__ACTIVATE__") launch.putExtra(EXTRA_VOICE_COMMAND, command)
         if (!replyToPackage.isNullOrBlank()) launch.putExtra(EXTRA_REPLY_TO_PACKAGE, replyToPackage)
+        launch.putExtra(EXTRA_MESSAGE_ID, messageId)
+        launch.putExtra(EXTRA_SENDER_ID, BuildConfig.APPLICATION_ID)
+        startActivity(launch)
+        return messageId
+    }
+
+    private fun sendAssistantAck(packageName: String, messageId: String) {
+        val launch = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+            component = ComponentName(packageName, "com.example.jarvis.MainActivity")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra(EXTRA_VOICE_COMMAND, "__INTERAPP_ACK__:$messageId")
+            putExtra(EXTRA_MESSAGE_ID, messageId)
+            putExtra(EXTRA_SENDER_ID, BuildConfig.APPLICATION_ID)
+        }
         startActivity(launch)
     }
 
-    private fun sendAssistantReply(packageName: String, reply: String) {
+    private fun sendAssistantReply(packageName: String, reply: String, messageId: String?) {
         val launch = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_LAUNCHER)
             component = ComponentName(packageName, "com.example.jarvis.MainActivity")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             putExtra(EXTRA_VOICE_COMMAND, "__INTERAPP_REPLY__:$reply")
+            if (!messageId.isNullOrBlank()) putExtra(EXTRA_MESSAGE_ID, messageId)
+            putExtra(EXTRA_SENDER_ID, BuildConfig.APPLICATION_ID)
         }
         startActivity(launch)
     }
@@ -1387,6 +1450,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         setIntent(intent)
         pendingExternalCommand = intent.getStringExtra(EXTRA_VOICE_COMMAND)
         pendingIncomingReplyTo = intent.getStringExtra(EXTRA_REPLY_TO_PACKAGE)
+        pendingIncomingMessageId = intent.getStringExtra(EXTRA_MESSAGE_ID)
+        pendingExternalMessageId = intent.getStringExtra(EXTRA_MESSAGE_ID)
+        pendingExternalSender = intent.getStringExtra(EXTRA_SENDER_ID)
         val incomingTeamScript = intent.getStringExtra(EXTRA_TEAM_SCRIPT)
         if (!incomingTeamScript.isNullOrBlank()) {
             teamLanguageTag = languageTag
@@ -1944,7 +2010,7 @@ private fun MatrixRain(flavor: String) {
     val matrixColor = when (flavor) {
         "ultron" -> android.graphics.Color.rgb(255, 65, 75)
         "maya" -> android.graphics.Color.rgb(255, 126, 174)
-        "bijli" -> android.graphics.Color.rgb(75, 220, 255)
+        "bijli" -> android.graphics.Color.rgb(255, 200, 87)
         else -> android.graphics.Color.rgb(69, 215, 255)
     }
     val transition = rememberInfiniteTransition(label = "matrix-rain")
@@ -1987,13 +2053,15 @@ private fun MatrixRain(flavor: String) {
 private fun EnergyBackdrop(flavor: String) {
     val core = when (flavor) {
         "maya" -> Color(0xFFFF4B18)
-        "bijli" -> Color(0xFF24CFFF)
-        else -> Color(0xFF173B62)
+        "bijli" -> Color(0xFFFFC857)
+        "ultron" -> Color(0xFFFF334D)
+        else -> Color(0xFF35C8FF)
     }
     val outer = when (flavor) {
         "maya" -> Color(0xFF7D1608)
-        "bijli" -> Color(0xFF3126A5)
-        else -> Color(0xFF10243B)
+        "bijli" -> Color(0xFF542A9B)
+        "ultron" -> Color(0xFF5B0B20)
+        else -> Color(0xFF103B70)
     }
     val pulse = rememberInfiniteTransition()
     val expansion by pulse.animateFloat(
@@ -2027,30 +2095,111 @@ private fun EnergyBackdrop(flavor: String) {
 @Composable
 private fun Reactor(flavor: String) {
     val core = when (flavor) {
-        "maya" -> Color(0xFFFF7138)
-        "bijli" -> Color(0xFF58DFFF)
-        "ultron" -> Color(0xFFFF4545)
-        else -> Cyan
+        "maya" -> Color(0xFFFF642D)
+        "bijli" -> Color(0xFFFFC857)
+        "ultron" -> Color(0xFFFF334D)
+        else -> Color(0xFF45D7FF)
     }
-    val symbol = when (flavor) { "maya" -> "अ"; "bijli" -> "⚡"; "ultron" -> "U"; else -> "J" }
-    val label = when (flavor) { "maya" -> "AGNI CORE"; "bijli" -> "LIGHTNING CORE"; else -> "CORE" }
-    Box(Modifier.size(230.dp), contentAlignment = Alignment.Center) {
+    val secondary = when (flavor) {
+        "maya" -> Color(0xFFFFB347)
+        "bijli" -> Color(0xFF9B72FF)
+        "ultron" -> Color(0xFFFF8793)
+        else -> Color(0xFF9CEBFF)
+    }
+    val symbol = when (flavor) { "maya" -> "अ"; "bijli" -> "ϟ"; "ultron" -> "U"; else -> "J" }
+    val label = when (flavor) {
+        "maya" -> "AGNI • FIRE CORE"
+        "bijli" -> "VAJRA • VOLT CORE"
+        "ultron" -> "FLASH • SPEED CORE"
+        else -> "THUNDER • POWER CORE"
+    }
+    val scan = rememberInfiniteTransition(label = "radar-hud")
+    val rotation by scan.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(if (flavor == "ultron") 1700 else 3200, easing = LinearEasing), RepeatMode.Restart),
+        label = "radar-sweep"
+    )
+    val pulse by scan.animateFloat(
+        initialValue = 0.82f,
+        targetValue = 1.04f,
+        animationSpec = infiniteRepeatable(tween(1100), RepeatMode.Reverse),
+        label = "radar-pulse"
+    )
+    Box(Modifier.size(292.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val c = center
-            listOf(104f, 88f, 70f, 50f).forEachIndexed { i, radius ->
-                drawCircle(core.copy(alpha = 0.24f + i * 0.12f), radius, c,
-                    style = Stroke(if (i == 1) 3.dp.toPx() else 1.5.dp.toPx()))
+            val radius = size.minDimension * 0.43f
+            val stroke = 1.2.dp.toPx()
+            for (ring in 1..4) {
+                drawCircle(
+                    if (ring % 2 == 0) secondary.copy(alpha = 0.30f) else core.copy(alpha = 0.42f),
+                    radius * ring / 4f,
+                    c,
+                    style = Stroke(if (ring == 4) 2.4.dp.toPx() else stroke)
+                )
             }
-            drawArc(core, -35f, 95f, false,
-                topLeft = Offset(c.x - 104f, c.y - 104f),
-                size = androidx.compose.ui.geometry.Size(208f, 208f),
-                style = Stroke(4.dp.toPx(), cap = StrokeCap.Round))
-            drawCircle(core.copy(alpha = 0.22f), 39f, c)
-            drawCircle(core, 7f, c)
+            drawCircle(core.copy(alpha = 0.10f), radius * 0.98f * pulse, c)
+            for (tick in 0 until 60) {
+                val angle = Math.toRadians(tick * 6.0)
+                val inner = radius * if (tick % 5 == 0) 0.88f else 0.93f
+                val outer = radius * 0.99f
+                drawLine(
+                    secondary.copy(alpha = if (tick % 5 == 0) 0.72f else 0.28f),
+                    Offset(c.x + kotlin.math.cos(angle).toFloat() * inner, c.y + kotlin.math.sin(angle).toFloat() * inner),
+                    Offset(c.x + kotlin.math.cos(angle).toFloat() * outer, c.y + kotlin.math.sin(angle).toFloat() * outer),
+                    strokeWidth = if (tick % 5 == 0) 1.6.dp.toPx() else 0.7.dp.toPx()
+                )
+            }
+            drawLine(core.copy(alpha = 0.18f), Offset(c.x - radius, c.y), Offset(c.x + radius, c.y), strokeWidth = stroke)
+            drawLine(core.copy(alpha = 0.18f), Offset(c.x, c.y - radius), Offset(c.x, c.y + radius), strokeWidth = stroke)
+            drawArc(
+                core.copy(alpha = 0.16f), rotation - 28f, 56f, true,
+                topLeft = Offset(c.x - radius, c.y - radius),
+                size = androidx.compose.ui.geometry.Size(radius * 2f, radius * 2f)
+            )
+            val sweepAngle = Math.toRadians(rotation.toDouble())
+            drawLine(
+                core.copy(alpha = 0.95f), c,
+                Offset(c.x + kotlin.math.cos(sweepAngle).toFloat() * radius, c.y + kotlin.math.sin(sweepAngle).toFloat() * radius),
+                strokeWidth = 2.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+            drawCircle(secondary.copy(alpha = 0.18f), radius * 0.31f, c)
+            drawCircle(core.copy(alpha = 0.78f), radius * 0.16f, c, style = Stroke(2.dp.toPx()))
+            if (flavor == "maya") {
+                for (i in 0..7) {
+                    val angle = Math.toRadians(i * 45.0 + rotation * 0.18)
+                    drawLine(
+                        secondary.copy(alpha = 0.55f),
+                        Offset(c.x + kotlin.math.cos(angle).toFloat() * radius * 0.22f, c.y + kotlin.math.sin(angle).toFloat() * radius * 0.22f),
+                        Offset(c.x + kotlin.math.cos(angle).toFloat() * radius * 0.34f, c.y + kotlin.math.sin(angle).toFloat() * radius * 0.34f),
+                        strokeWidth = 2.dp.toPx()
+                    )
+                }
+            } else if (flavor == "ultron") {
+                for (i in 0..5) {
+                    val y = c.y - radius * 0.6f + i * radius * 0.24f
+                    drawLine(secondary.copy(alpha = 0.42f), Offset(c.x - radius * 0.55f, y), Offset(c.x + radius * 0.55f, y), strokeWidth = 1.dp.toPx())
+                }
+            } else if (flavor == "bijli") {
+                for (i in 0..5) {
+                    val angle = Math.toRadians(i * 60.0 + rotation)
+                    val p1 = Offset(c.x + kotlin.math.cos(angle).toFloat() * radius * 0.48f, c.y + kotlin.math.sin(angle).toFloat() * radius * 0.48f)
+                    val p2 = Offset(c.x + kotlin.math.cos(angle + 0.22).toFloat() * radius * 0.63f, c.y + kotlin.math.sin(angle + 0.22).toFloat() * radius * 0.63f)
+                    val p3 = Offset(c.x + kotlin.math.cos(angle + 0.08).toFloat() * radius * 0.78f, c.y + kotlin.math.sin(angle + 0.08).toFloat() * radius * 0.78f)
+                    drawLine(secondary.copy(alpha = 0.8f), p1, p2, strokeWidth = 2.dp.toPx())
+                    drawLine(secondary.copy(alpha = 0.8f), p2, p3, strokeWidth = 2.dp.toPx())
+                }
+            }
+            drawCircle(core, 3.dp.toPx(), c)
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(symbol, color = Color.White, fontSize = 54.sp, fontWeight = FontWeight.Light)
-            Text(label, color = core, fontSize = 9.sp, letterSpacing = 2.sp)
+            Text(symbol, color = Color.White, fontSize = 46.sp, fontWeight = FontWeight.Light)
+            Text(label, color = core, fontSize = 8.sp, letterSpacing = 1.3.sp)
+            Spacer(Modifier.height(8.dp))
+            Text("RADAR " + rotation.toInt().toString().padStart(3, '0') + "°", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("SIGNAL 98.7%  •  SCANNING", color = secondary, fontSize = 8.sp, letterSpacing = 0.8.sp)
         }
     }
 }
