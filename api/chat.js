@@ -149,8 +149,10 @@ export default async function handler(req, res) {
   const needsFreshSearch = /\b(latest|today|current|currently|breaking|recent|news|politic(?:s|al)|election|current affairs|this week|right now|as of today|newest|update)\b/i.test(latestUserMessage);
   const newsTopic = /\b(news|politic(?:s|al)|election|current affairs|breaking|headlines)\b/i.test(latestUserMessage);
 
+  const wantsVisuals = /\b(explain|describe|report|research|how does|how do|what is|what are|diagram|visual|picture|image|architecture|technology|science|history|compare|analysis)\b/i.test(latestUserMessage);
+
   async function fetchTopicImages() {
-    if (!process.env.SERPER_API_KEY) return [];
+    if (!process.env.SERPER_API_KEY || !wantsVisuals) return [];
     const query = latestUserMessage.trim().slice(0, 300);
     if (query.length < 5 || /^(hi|hello|hey|thanks|thank you|ok|okay)[.!? ]*$/i.test(query)) return [];
     try {
@@ -232,7 +234,7 @@ export default async function handler(req, res) {
           "RELEVANT IMAGE RESULTS: The Android app can display image cards. For an educational explanation, factual report, named subject, place, technology, or process, you MUST include at least one genuinely relevant image from these results when a suitable result is supplied. Do not tell the user that you are text-only or cannot display images; the app renders the image marker below.",
           "Embed each selected image on its own line using exactly: [[VISUAL_IMAGE]]IMAGE_URL||SHORT_CAPTION||SOURCE_NAME||SOURCE_URL[[/VISUAL_IMAGE]]",
           "Copy both URLs and the source name exactly from these results. Never invent image URLs or attribution. Omit unrelated images.",
-          "REPORT STYLE: For requests for explanations or detailed reports, write a substantial, readable report with a clear title, an executive overview, connected explanatory paragraphs, meaningful section headings, practical examples, and a concise takeaway. Use bullets only for short lists. Do not emit raw Markdown ** markers. Do not claim the app cannot display images or create visual reports.",
+          "REPORT STYLE: For requests for explanations or detailed reports, write a substantial, readable report with a clear title, an executive overview, connected explanatory paragraphs, meaningful section headings, practical examples, and a concise takeaway. Use standard Markdown headings (#, ##), bold, italics, bullets, numbered lists, and tables where they improve readability; the Android app renders these as formatted UI, not raw symbols. Avoid turning the whole report into a numbered list. Do not claim the app cannot display images or create visual reports.",
           topicImages.map((item, index) => "[" + (index + 1) + "] " + JSON.stringify(item)).join("\n\n")
         ].join("\n\n")
       });
@@ -321,15 +323,15 @@ export default async function handler(req, res) {
       ? "Sir, this project has four separate Android assistant apps: JARVIS (com.example.jarvis), ULTRON (com.example.ultron), MAYA (com.example.maya), and BIJLI (com.example.bijli). JARVIS coordinates the team; ULTRON handles cybersecurity, technical architecture, and risk; MAYA handles strategy, planning, and balanced analysis; BIJLI handles execution, implementation, and testing. The apps support Android intent-based command-and-reply routing. Team Council is coordinated by JARVIS, which generates the assistants' contributions sequentially and displays them in the written transcript."
       : answer;
 
-    // Deterministically attach a relevant image card when Serper returned usable image results.
-    // This prevents the language model from silently omitting the app's supported visual output.
+    // Attach up to three verified Serper image results when the model did not embed cards.
     if (topicImages.length && !finalAnswer.includes("[[VISUAL_IMAGE]]")) {
-      const image = topicImages[0];
-      const clean = (value) => String(value || "").replace(/[|\r\n]+/g, " ").replace(/\[\[|\]\]/g, "").trim();
-      finalAnswer += "\n\n[[VISUAL_IMAGE]]" + image.imageUrl + "||" +
-        clean(image.title || "Image related to this explanation") + "||" +
-        clean(image.sourceName || "Image source") + "||" +
-        image.sourceUrl + "[[/VISUAL_IMAGE]]";
+      const clean = (value) => String(value || "").replace(/[|\\r\\n]+/g, " ").replace(/\\[\\[|\\]\\]/g, "").trim();
+      for (const image of topicImages.slice(0, 3)) {
+        finalAnswer += "\\n\\n[[VISUAL_IMAGE]]" + image.imageUrl + "||" +
+          clean(image.title || "Image related to this explanation") + "||" +
+          clean(image.sourceName || "Image source") + "||" +
+          image.sourceUrl + "[[/VISUAL_IMAGE]]";
+      }
     }
 
     return res.status(200).json({ reply: finalAnswer });
