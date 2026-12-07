@@ -144,8 +144,8 @@ export default async function handler(req, res) {
   }
 
   const latestUserMessage = [...messages].reverse().find((item) => item?.role === "user")?.content || "";
-  const needsFreshSearch = /\\b(latest|today|current|currently|breaking|recent|news|politic(?:s|al)|election|current affairs|this week|right now|as of today|newest|update)\\b/i.test(latestUserMessage);
-  const newsTopic = /\\b(news|politic(?:s|al)|election|current affairs|breaking|headlines)\\b/i.test(latestUserMessage);
+  const needsFreshSearch = /\b(latest|today|current|currently|breaking|recent|news|politic(?:s|al)|election|current affairs|this week|right now|as of today|newest|update)\b/i.test(latestUserMessage);
+  const newsTopic = /\b(news|politic(?:s|al)|election|current affairs|breaking|headlines)\b/i.test(latestUserMessage);
 
   async function fetchLiveSearch() {
     if (!process.env.SERPER_API_KEY) {
@@ -167,7 +167,7 @@ export default async function handler(req, res) {
           gl: "in",
           hl: "en",
           num: 5,
-          ...(newsTopic && /\\b(today|breaking|right now|latest)\\b/i.test(latestUserMessage)
+          ...(newsTopic && /\b(today|breaking|right now|latest)\b/i.test(latestUserMessage)
             ? { tbs: "qdr:d" }
             : {})
         })
