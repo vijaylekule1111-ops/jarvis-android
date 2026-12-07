@@ -236,7 +236,7 @@ export default async function handler(req, res) {
     }
 
     const asksTeamStructure =
-      /\\b(team|structure|roles?|assistants?)\\b/i.test(latestUserMessage) &&
+      /\b(team|structure|roles?|assistants?)\b/i.test(latestUserMessage) &&
       /JARVIS/i.test(latestUserMessage) &&
       /ULTRON/i.test(latestUserMessage) &&
       /MAYA/i.test(latestUserMessage) &&
