@@ -95,6 +95,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var pendingTeamIndex: Int = 0
     private var teamLanguageTag: String = "hi-IN"
     private var councilTranscript by mutableStateOf<List<Pair<String, String>>>(emptyList())
+    private val pendingTeamQuestionIds = mutableMapOf<String, String>()
+    private var teamQuestionReceived = 0
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var startupAudioTrack: AudioTrack? = null
@@ -514,13 +516,25 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     val reply = command.substringAfter(":").trim()
                     val sender = pendingExternalSender?.substringAfterLast(".")?.uppercase(Locale.ROOT) ?: "ASSISTANT"
                     val messageId = pendingExternalMessageId?.take(8)?.let { " • $it" } ?: ""
+                    val correlatedTeamName = pendingExternalMessageId?.let { pendingTeamQuestionIds.remove(it) }
                     messages = messages + ("$sender REPLY$messageId" to reply)
+                    if (correlatedTeamName != null) {
+                        teamQuestionReceived += 1
+                        councilTranscript = councilTranscript + (correlatedTeamName to reply)
+                        status = "TEAM ANSWERS • $teamQuestionReceived/3"
+                        if (teamQuestionReceived == 3) {
+                            messages = messages + ("JARVIS" to "All three specialist answers have arrived. Each answer is shown separately in the Team Council panel.")
+                            status = "TEAM QUESTION COMPLETE"
+                        }
+                        speak("$correlatedTeamName has sent its answer.", language)
+                    } else {
+                        status = "INTER-APP REPLY RECEIVED"
+                        speak(reply, language)
+                    }
                     input = ""
-                    status = "INTER-APP REPLY RECEIVED"
                     pendingExternalMessageId = null
                     pendingExternalSender = null
                     pendingIncomingMessageId = null
-                    speak(reply, language)
                     return
                 }
 
@@ -541,6 +555,65 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         speak("Boss, MAYA has relayed BIJLI's report. $report", language)
                     } else {
                         speak(report, language)
+                    }
+                    return
+                }
+
+                // Explicit TEAM COUNCIL / "ask the team" requests go to each real specialist APK.
+                // Only UUID-correlated AI replies count; delivery acknowledgements do not.
+                val isTeamQuestionRequest = BuildConfig.FLAVOR == "jarvis" && (
+                    command.contains("TEAM COUNCIL", ignoreCase = true) ||
+                    Regex("^(?:ask|question)\\s+(?:the\\s+)?team\\b", RegexOption.IGNORE_CASE).containsMatchIn(command.trim()) ||
+                    Regex("^ask\\s+(?:ultron|maya|bijli).*(?:independently|separately)", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).containsMatchIn(command.trim())
+                )
+                if (isTeamQuestionRequest) {
+                    if (pendingTeamQuestionIds.isNotEmpty()) {
+                        messages = messages + ("JARVIS" to "A team question is already waiting for replies. Please wait for it to finish before starting another.")
+                        input = ""
+                        status = "TEAM QUESTION ALREADY RUNNING"
+                        return
+                    }
+                    val targets = listOf(
+                        Triple("ULTRON", "com.example.ultron", "ultron"),
+                        Triple("MAYA", "com.example.maya", "maya"),
+                        Triple("BIJLI", "com.example.bijli", "bijli")
+                    )
+                    councilTranscript = emptyList()
+                    teamQuestionReceived = 0
+                    messages = messages + ("YOU" to command) + ("JARVIS" to "Sending your question to the three specialist apps. I will count only their actual correlated AI answers.")
+                    input = ""
+                    status = "TEAM QUESTION • CONTACTING"
+                    val handler = android.os.Handler(mainLooper)
+                    targets.forEachIndexed { index, target ->
+                        val (name, packageName, assistantId) = target
+                        handler.postDelayed({
+                            if (!isFinishing) {
+                                val specialistPrompt = """
+                                    You are $name, responding from your own specialist Android assistant app.
+                                    Answer the user's question independently and directly. Give useful, accurate, practical advice.
+                                    Do not pretend to be another assistant. Do not return a delivery acknowledgement.
+                                    User's complete request:
+                                    \${command.take(3500)}
+                                """.trimIndent()
+                                try {
+                                    val id = sendAssistantCommand(packageName, assistantId, specialistPrompt, "com.example.jarvis")
+                                    pendingTeamQuestionIds[id] = name
+                                    messages = messages + ("JARVIS" to "$name question sent (\${id.take(8)}). Waiting for its actual answer.")
+                                } catch (error: Exception) {
+                                    messages = messages + ("JARVIS" to "$name could not be contacted: \${error.message ?: "launch failed"}.")
+                                }
+                                if (index == targets.lastIndex) {
+                                    status = "TEAM QUESTION • WAITING FOR 3 ANSWERS"
+                                    handler.postDelayed({
+                                        if (!isFinishing && pendingTeamQuestionIds.isNotEmpty()) {
+                                            val missing = pendingTeamQuestionIds.values.toList()
+                                            messages = messages + ("JARVIS" to "Team question timed out. No answer received from: \${missing.joinToString(", ")}. Received $teamQuestionReceived/3 actual answers.")
+                                            status = "TEAM QUESTION • PARTIAL TIMEOUT"
+                                        }
+                                    }, 60000L)
+                                }
+                            }
+                        }, index * 2500L)
                     }
                     return
                 }
@@ -2105,36 +2178,68 @@ private fun MatrixRain(flavor: String) {
     val progress by transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), repeatMode = RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(7200, easing = LinearEasing), repeatMode = RepeatMode.Restart),
         label = "matrix-fall"
+    )
+    val glitch by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(430, easing = LinearEasing), repeatMode = RepeatMode.Restart),
+        label = "glitch-flicker"
     )
     Canvas(Modifier.fillMaxSize()) {
         val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             color = matrixColor
-            textSize = 11.dp.toPx()
+            textSize = 10.dp.toPx()
             typeface = android.graphics.Typeface.MONOSPACE
-            alpha = 76
+            alpha = 86
         }
         val native = drawContext.canvas.nativeCanvas
-        val columnCount = 15
-        val travelRange = size.height + 280f
+        val columnCount = 19
+        val travelRange = size.height + 340f
+        val tick = (progress * 1000f).toInt()
         for (column in 0 until columnCount) {
             val x = size.width * (column + 0.5f) / columnCount
-            val offset = (progress * travelRange + column * 71f) % travelRange
-            for (row in 0 until 12) {
-                val y = offset - row * 23f
+            val offset = (progress * travelRange + column * 83f) % travelRange
+            for (row in 0 until 16) {
+                val y = offset - row * 21f
                 if (y in 0f..size.height) {
-                    val token = when ((column + row) % 4) {
-                        0 -> "010101"
-                        1 -> "101100"
-                        2 -> "AI_" + column
-                        else -> "0x" + row + "F"
+                    val token = when ((column + row) % 6) {
+                        0 -> "0101:" + (column * 31 + row * 7).toString(16).uppercase(Locale.ROOT)
+                        1 -> "0x" + (row * 17 + column).toString(16).uppercase(Locale.ROOT)
+                        2 -> "AI_" + column + "_SYNC"
+                        3 -> "SYS://NODE_" + (row + 1)
+                        4 -> "10110011"
+                        else -> "PKT_" + ((tick + column * row) % 999)
                     }
-                    paint.alpha = (76 - row * 4).coerceAtLeast(24)
+                    val flickerNow = ((column * 13 + row * 7 + tick) % 29) < 2 && glitch > 0.25f
+                    paint.alpha = if (flickerNow) 155 else (82 - row * 3).coerceAtLeast(18)
+                    if (flickerNow) native.drawText(token, x + 2.5f, y, paint)
                     native.drawText(token, x, y, paint)
                 }
             }
         }
+        val scanY = progress * size.height
+        val scanPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = matrixColor
+            alpha = 22
+            strokeWidth = 1.2.dp.toPx()
+        }
+        native.drawLine(0f, scanY, size.width, scanY, scanPaint)
+        val telemetry = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = matrixColor
+            alpha = 92
+            textSize = 8.dp.toPx()
+            typeface = android.graphics.Typeface.MONOSPACE
+        }
+        val tag = when (flavor) {
+            "ultron" -> "ULTRON // FAST-SCAN"
+            "maya" -> "MAYA // AGNI-LINK"
+            "bijli" -> "BIJLI // VAJRA-NET"
+            else -> "JARVIS // THUNDER-LINK"
+        }
+        native.drawText(tag, 12.dp.toPx(), 22.dp.toPx(), telemetry)
+        native.drawText("LIVE FEED  •  HEX STREAM  •  " + (tick % 10000), 12.dp.toPx(), 35.dp.toPx(), telemetry)
     }
 }
 @Composable
