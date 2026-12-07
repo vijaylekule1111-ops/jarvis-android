@@ -3,7 +3,7 @@ name: Build JARVIS, ULTRON, MAYA and BIJLI APKs
 on:
   workflow_dispatch:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "build-184-interassistant-coordinator" ]
 
 jobs:
   build:
@@ -46,7 +46,7 @@ jobs:
           test -n "$ANDROID_KEYSTORE_PASSWORD"
           test -n "$ANDROID_KEY_ALIAS"
           test -n "$ANDROID_KEY_PASSWORD"
-          gradle --no-daemon :app:assembleJarvisDebug :app:assembleUltronDebug :app:assembleMayaDebug :app:assembleBijliDebug
+          gradle --no-daemon :app:testJarvisDebugUnitTest :app:assembleJarvisDebug :app:assembleUltronDebug :app:assembleMayaDebug :app:assembleBijliDebug
       - name: Upload JARVIS APK
         uses: actions/upload-artifact@v4
         with:
