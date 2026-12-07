@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import coil.compose.AsyncImage
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -1065,7 +1066,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 messages.takeLast(6).forEach { (who, text) ->
                                     Text(who, color = Cyan, fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold)
-                                    LinkedAssistantText(text, Modifier.padding(top = 4.dp, bottom = 10.dp))
+                                    VisualReportText(text, Modifier.padding(top = 4.dp, bottom = 10.dp))
                                 }
                             }
                         }
@@ -1081,7 +1082,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     councilTranscript.forEach { (speaker, line) ->
                                         Text(speaker, color = Cyan, fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold)
-                                        LinkedAssistantText(line, Modifier.padding(top = 4.dp, bottom = 10.dp))
+                                        VisualReportText(line, Modifier.padding(top = 4.dp, bottom = 10.dp))
                                     }
                                 }
                             }
@@ -2284,6 +2285,39 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 private fun LanguageChip(label: String, tag: String, selected: String, onSelect: (String) -> Unit) {
     FilterChip(selected = selected == tag, onClick = { onSelect(tag) },
         label = { Text(label, fontSize = 12.sp) })
+}
+
+@Composable
+private fun VisualReportText(text: String, modifier: Modifier = Modifier) {
+    val imagePattern = Regex("""\[\[VISUAL_IMAGE\]\](.*?)\[\[/VISUAL_IMAGE\]\]""", setOf(RegexOption.DOT_MATCHES_ALL))
+    val matches = remember(text) { imagePattern.findAll(text).toList() }
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        var cursor = 0
+        matches.forEach { match ->
+            val preceding = text.substring(cursor, match.range.first).trim()
+            if (preceding.isNotEmpty()) LinkedAssistantText(preceding)
+            val parts = match.groupValues[1].split("||")
+            val imageUrl = parts.getOrNull(0)?.trim().orEmpty()
+            val caption = parts.getOrNull(1)?.trim().orEmpty()
+            val sourceName = parts.getOrNull(2)?.trim().orEmpty()
+            val sourceUrl = parts.getOrNull(3)?.trim().orEmpty()
+            if (imageUrl.startsWith("https://")) {
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Navy), shape = RoundedCornerShape(14.dp)) {
+                    Column(Modifier.padding(8.dp)) {
+                        AsyncImage(model = imageUrl, contentDescription = caption.ifBlank { "Image related to this answer" },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 260.dp), contentScale = ContentScale.Crop)
+                        if (caption.isNotBlank()) Text(caption, color = Color.White, fontSize = 12.sp)
+                        if (sourceName.isNotBlank() && sourceUrl.startsWith("http")) {
+                            LinkedAssistantText("Image source: $sourceName\n$sourceUrl", Modifier.padding(top = 3.dp))
+                        }
+                    }
+                }
+            }
+            cursor = match.range.last + 1
+        }
+        val remainder = text.substring(cursor).trim()
+        if (remainder.isNotEmpty()) LinkedAssistantText(remainder)
+    }
 }
 
 @Composable
