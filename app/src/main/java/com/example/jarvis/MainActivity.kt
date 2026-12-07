@@ -30,6 +30,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -2322,49 +2323,140 @@ private fun VisualReportText(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun LinkedAssistantText(text: String, modifier: Modifier = Modifier) {
+    val lines = remember(text) { text.lines() }
     val context = LocalContext.current
-    val displayText = remember(text) {
-        text.lines().joinToString("\n") { line ->
-            val trimmed = line.trimStart()
-            if (trimmed.startsWith("#")) trimmed.dropWhile { it == '#' }.trimStart() else line
-        }.replace("**", "").replace("__", "")
-    }
-    val linkedText = remember(displayText) {
-        buildAnnotatedString {
-            var cursor = 0
-            val urlPattern = Regex("https?://[^\\s<>]+")
-            urlPattern.findAll(displayText).forEach { match ->
-                val rawUrl = match.value
-                val cleanUrl = rawUrl.trimEnd('.', ',', ';', ':', ')', ']', '}')
-                append(displayText.substring(cursor, match.range.first))
-                if (cleanUrl.isNotEmpty()) {
-                    pushStringAnnotation(tag = "URL", annotation = cleanUrl)
-                    withStyle(SpanStyle(color = Color(0xFF72DFFF), textDecoration = TextDecoration.Underline)) {
-                        append(cleanUrl)
+    var inCodeBlock = false
+    val codeLines = mutableListOf<String>()
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        var index = 0
+        while (index < lines.size) {
+            val trimmed = lines[index].trim()
+            if (trimmed.startsWith("```")) {
+                if (inCodeBlock) {
+                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF07111E)), shape = RoundedCornerShape(10.dp)) {
+                        Text(codeLines.joinToString("\n"), Modifier.padding(12.dp).horizontalScroll(rememberScrollState()),
+                            color = Color(0xFFB9E8F8), fontSize = 12.sp,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
                     }
-                    pop()
-                    append(rawUrl.substring(cleanUrl.length))
-                } else {
-                    append(rawUrl)
+                    codeLines.clear()
+                    inCodeBlock = false
+                } else inCodeBlock = true
+                index++
+                continue
+            }
+            if (inCodeBlock) { codeLines.add(lines[index]); index++; continue }
+            if (trimmed.isBlank()) { Spacer(Modifier.height(3.dp)); index++; continue }
+            val heading = Regex("^(#{1,6})\\s+(.+)$").find(trimmed)
+            if (heading != null) {
+                val size = when (heading.groupValues[1].length) { 1 -> 22; 2 -> 19; 3 -> 17; else -> 15 }.sp
+                val accent = when (BuildConfig.FLAVOR) {
+                    "ultron" -> Color(0xFFFF6572)
+                    "maya" -> Color(0xFFFFB45E)
+                    "bijli" -> Color(0xFFFFD166)
+                    else -> Color(0xFF65DFFF)
+                }
+                MarkdownInlineText(heading.groupValues[2], fontSize = size, color = accent, bold = true)
+                index++
+                continue
+            }
+            if (trimmed.startsWith("|") && trimmed.endsWith("|")) {
+                val rows = mutableListOf<List<String>>()
+                while (index < lines.size) {
+                    val line = lines[index].trim()
+                    if (!line.startsWith("|") || !line.endsWith("|")) break
+                    val cells = line.trim('|').split("|").map { it.trim() }
+                    if (!cells.all { it.matches(Regex(":?-{3,}:?")) }) rows.add(cells)
+                    index++
+                }
+                if (rows.isNotEmpty()) Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xCC0B1A2B)),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        rows.forEachIndexed { rowIndex, cells ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                cells.forEach { cell ->
+                                    Box(Modifier.weight(1f)) {
+                                        MarkdownInlineText(cell, fontSize = 12.sp,
+                                            color = if (rowIndex == 0) Color(0xFF65DFFF) else Color.White,
+                                            bold = rowIndex == 0)
+                                    }
+                                }
+                            }
+                            if (rowIndex != rows.lastIndex) HorizontalDivider(color = Color(0x3345D7FF))
+                        }
+                    }
+                }
+                continue
+            }
+            val bullet = Regex("^[-+*]\\s+(.+)$").find(trimmed)
+            val numbered = Regex("^(\\d+)[.)]\\s+(.+)$").find(trimmed)
+            when {
+                bullet != null -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("•", color = Color(0xFF65DFFF), fontSize = 15.sp)
+                    MarkdownInlineText(bullet.groupValues[1], Modifier.weight(1f))
+                }
+                numbered != null -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("\${numbered.groupValues[1]}.", color = Color(0xFF65DFFF), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    MarkdownInlineText(numbered.groupValues[2], Modifier.weight(1f))
+                }
+                else -> MarkdownInlineText(trimmed)
+            }
+            index++
+        }
+        if (inCodeBlock && codeLines.isNotEmpty()) {
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF07111E))) {
+                Text(codeLines.joinToString("\n"), Modifier.padding(12.dp).horizontalScroll(rememberScrollState()),
+                    color = Color(0xFFB9E8F8), fontSize = 12.sp,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MarkdownInlineText(
+    source: String,
+    modifier: Modifier = Modifier,
+    fontSize: androidx.compose.ui.unit.TextUnit = 14.sp,
+    color: Color = Color.White,
+    bold: Boolean = false
+) {
+    val context = LocalContext.current
+    val annotated = remember(source, fontSize, color, bold) {
+        buildAnnotatedString {
+            val pattern = Regex("""https?://[^\s<>]+|\*\*.+?\*\*|__.+?__|(?<!\*)\*[^*\n]+\*(?!\*)|(?<!_)_[^_\n]+_(?!_)""")
+            var cursor = 0
+            pattern.findAll(source).forEach { match ->
+                append(source.substring(cursor, match.range.first))
+                val token = match.value
+                when {
+                    token.startsWith("http://") || token.startsWith("https://") -> {
+                        val clean = token.trimEnd('.', ',', ';', ':', ')', ']', '}')
+                        pushStringAnnotation("URL", clean)
+                        withStyle(SpanStyle(color = Color(0xFF72DFFF), textDecoration = TextDecoration.Underline)) { append(clean) }
+                        pop()
+                        append(token.substring(clean.length))
+                    }
+                    token.startsWith("**") || token.startsWith("__") ->
+                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(token.substring(2, token.length - 2)) }
+                    else -> withStyle(SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)) {
+                        append(token.substring(1, token.length - 1))
+                    }
                 }
                 cursor = match.range.last + 1
             }
-            append(displayText.substring(cursor))
+            append(source.substring(cursor))
         }
     }
-    ClickableText(
-        text = linkedText,
-        modifier = modifier,
-        style = TextStyle(color = Color.White, fontSize = 14.sp),
+    ClickableText(text = annotated, modifier = modifier,
+        style = TextStyle(color = color, fontSize = fontSize, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal),
         onClick = { offset ->
-            val url = linkedText.getStringAnnotations("URL", offset, offset).firstOrNull()?.item
-            if (!url.isNullOrBlank()) {
-                runCatching {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                }.onFailure {
-                    Toast.makeText(context, "Could not open this source link.", Toast.LENGTH_SHORT).show()
-                }
-            }
+            val url = annotated.getStringAnnotations("URL", offset, offset).firstOrNull()?.item
+            if (!url.isNullOrBlank()) runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            }.onFailure { Toast.makeText(context, "Could not open this source link.", Toast.LENGTH_SHORT).show() }
         }
     )
 }
