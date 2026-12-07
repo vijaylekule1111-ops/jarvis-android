@@ -1469,36 +1469,51 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 "bijli" -> { tts?.setPitch(1.22f); tts?.setSpeechRate(0.98f) }
                 else -> { tts?.setPitch(0.55f); tts?.setSpeechRate(0.78f) }
             }
-            tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) { }
-                override fun onDone(utteranceId: String?) {
-                    runOnUiThread {
-                        setOrbState(WakeWordService.STATE_IDLE)
-                        val nextIndex = index + 1
-                        if (nextIndex < turns.length()) {
-                            val nextPackage = turns.getJSONObject(nextIndex).getString("package")
-                            val nextIntent = Intent(Intent.ACTION_MAIN).apply {
-                                addCategory(Intent.CATEGORY_LAUNCHER)
-                                component = ComponentName(nextPackage, "com.example.jarvis.MainActivity")
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                                putExtra(EXTRA_TEAM_SCRIPT, scriptText)
-                                putExtra(EXTRA_TEAM_INDEX, nextIndex)
-                            }
-                            try { startActivity(nextIntent) } catch (_: Exception) {
-                                Toast.makeText(this@MainActivity, "Could not continue the team meeting.", Toast.LENGTH_LONG).show()
-                            }
+            // Advance exactly once whether speech finishes, fails, or the TTS engine stalls.
+            val turnAdvanced = java.util.concurrent.atomic.AtomicBoolean(false)
+            fun advanceTeamSequence() {
+                if (!turnAdvanced.compareAndSet(false, true)) return
+                runOnUiThread {
+                    setOrbState(WakeWordService.STATE_IDLE)
+                    var nextIndex = index + 1
+                    var launched = false
+                    while (nextIndex < turns.length() && !launched) {
+                        val nextPackage = turns.getJSONObject(nextIndex).getString("package")
+                        val nextIntent = Intent(Intent.ACTION_MAIN).apply {
+                            addCategory(Intent.CATEGORY_LAUNCHER)
+                            component = ComponentName(nextPackage, "com.example.jarvis.MainActivity")
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            putExtra(EXTRA_TEAM_SCRIPT, scriptText)
+                            putExtra(EXTRA_TEAM_INDEX, nextIndex)
+                        }
+                        try {
+                            startActivity(nextIntent)
+                            launched = true
+                        } catch (error: Exception) {
+                            Toast.makeText(
+                                this@MainActivity,
+                                "$nextPackage could not be opened. Trying the next team member.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                            nextIndex++
                         }
                     }
+                    if (!launched && nextIndex >= turns.length()) {
+                        Toast.makeText(this@MainActivity, "Team introduction sequence completed.", Toast.LENGTH_SHORT).show()
+                    }
                 }
+            }
+            tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) { }
+                override fun onDone(utteranceId: String?) = advanceTeamSequence()
                 @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String?) {
-                    runOnUiThread { setOrbState(WakeWordService.STATE_IDLE) }
-                }
-                override fun onError(utteranceId: String?, errorCode: Int) {
-                    runOnUiThread { setOrbState(WakeWordService.STATE_IDLE) }
-                }
+                override fun onError(utteranceId: String?) = advanceTeamSequence()
+                override fun onError(utteranceId: String?, errorCode: Int) = advanceTeamSequence()
             })
-            tts?.speak(line, TextToSpeech.QUEUE_FLUSH, null, "team-turn-$index")
+            val speechResult = tts?.speak(line, TextToSpeech.QUEUE_FLUSH, null, "team-turn-$index")
+            if (speechResult == TextToSpeech.ERROR) advanceTeamSequence()
+            // A broken OEM TTS engine must not leave the four-app handoff frozen.
+            android.os.Handler(mainLooper).postDelayed({ advanceTeamSequence() }, 22000L)
         } catch (_: Exception) {
             setOrbState(WakeWordService.STATE_IDLE)
             Toast.makeText(this, "Team conversation could not continue.", Toast.LENGTH_LONG).show()
@@ -2339,7 +2354,7 @@ private fun MatrixRain(flavor: String) {
             else -> "JARVIS // THUNDER-LINK"
         }
         native.drawText(tag, 12.dp.toPx(), 22.dp.toPx(), telemetry)
-        native.drawText("LIVE FEED  •  HEX STREAM  •  " + (tick % 10000), 12.dp.toPx(), 35.dp.toPx(), telemetry)
+        native.drawText("HUD STREAM  •  VISUAL TELEMETRY  •  " + (tick % 10000), 12.dp.toPx(), 35.dp.toPx(), telemetry)
     }
 }
 @Composable
@@ -2382,6 +2397,61 @@ private fun EnergyBackdrop(flavor: String) {
                 drawLine(core.copy(alpha = 0.10f), Offset(x, 0f), Offset(c.x + (x - c.x) * 0.15f, c.y), strokeWidth = 1.dp.toPx())
             }
         }
+    }
+}
+
+@Composable
+private fun RobotProfile(flavor: String, rotation: Float, pulse: Float) {
+    val core = when (flavor) {
+        "maya" -> Color(0xFFFF642D)
+        "bijli" -> Color(0xFFFFC857)
+        "ultron" -> Color(0xFFFF334D)
+        else -> Color(0xFF45D7FF)
+    }
+    val secondary = when (flavor) {
+        "maya" -> Color(0xFFFFB347)
+        "bijli" -> Color(0xFF9B72FF)
+        "ultron" -> Color(0xFFFF8793)
+        else -> Color(0xFF9CEBFF)
+    }
+    Canvas(Modifier.size(126.dp, 116.dp)) {
+        val w = size.width
+        val h = size.height
+        val glow = (0.72f + (pulse - 0.82f) * 1.2f).coerceIn(0.55f, 1f)
+        val stroke = 2.dp.toPx()
+        val headLeft = w * 0.20f
+        val headTop = h * 0.16f
+        val headWidth = w * 0.60f
+        val headHeight = h * 0.70f
+        drawCircle(core.copy(alpha = 0.10f), w * 0.43f, Offset(w * 0.5f, h * 0.52f))
+        drawRoundRect(
+            core.copy(alpha = 0.82f),
+            Offset(headLeft, headTop),
+            androidx.compose.ui.geometry.Size(headWidth, headHeight),
+            androidx.compose.ui.geometry.CornerRadius(w * 0.16f),
+            style = Stroke(stroke)
+        )
+        drawLine(secondary.copy(alpha = glow), Offset(w * 0.5f, h * 0.02f), Offset(w * 0.5f, h * 0.15f), strokeWidth = stroke)
+        drawCircle(secondary.copy(alpha = glow), 3.dp.toPx(), Offset(w * 0.5f, h * 0.025f))
+        drawLine(core.copy(alpha = 0.72f), Offset(w * 0.29f, h * 0.31f), Offset(w * 0.71f, h * 0.31f), strokeWidth = 1.5.dp.toPx())
+        drawLine(secondary.copy(alpha = 0.55f), Offset(w * 0.34f, h * 0.38f), Offset(w * 0.66f, h * 0.38f), strokeWidth = 1.dp.toPx())
+        val eyeY = h * 0.49f
+        drawRoundRect(core.copy(alpha = 0.18f), Offset(w * 0.28f, eyeY - h * 0.055f), androidx.compose.ui.geometry.Size(w * 0.18f, h * 0.11f), androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()))
+        drawRoundRect(core.copy(alpha = 0.18f), Offset(w * 0.54f, eyeY - h * 0.055f), androidx.compose.ui.geometry.Size(w * 0.18f, h * 0.11f), androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()))
+        drawLine(secondary.copy(alpha = glow), Offset(w * 0.31f, eyeY), Offset(w * 0.43f, eyeY), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+        drawLine(secondary.copy(alpha = glow), Offset(w * 0.57f, eyeY), Offset(w * 0.69f, eyeY), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+        drawLine(core.copy(alpha = 0.70f), Offset(w * 0.5f, h * 0.51f), Offset(w * 0.5f, h * 0.64f), strokeWidth = 1.5.dp.toPx())
+        drawLine(secondary.copy(alpha = 0.8f), Offset(w * 0.39f, h * 0.70f), Offset(w * 0.61f, h * 0.70f), strokeWidth = 2.dp.toPx())
+        for (i in 0..2) {
+            val y = h * (0.75f + i * 0.035f)
+            drawLine(core.copy(alpha = 0.48f), Offset(w * 0.41f, y), Offset(w * 0.59f, y), strokeWidth = 1.dp.toPx())
+        }
+        drawLine(secondary.copy(alpha = 0.7f), Offset(w * 0.20f, h * 0.48f), Offset(w * 0.10f, h * 0.48f), strokeWidth = stroke)
+        drawLine(secondary.copy(alpha = 0.7f), Offset(w * 0.80f, h * 0.48f), Offset(w * 0.90f, h * 0.48f), strokeWidth = stroke)
+        drawCircle(core.copy(alpha = 0.85f), 4.dp.toPx(), Offset(w * 0.08f, h * 0.48f), style = Stroke(stroke))
+        drawCircle(core.copy(alpha = 0.85f), 4.dp.toPx(), Offset(w * 0.92f, h * 0.48f), style = Stroke(stroke))
+        val scanY = h * (0.28f + ((rotation % 100f) / 100f) * 0.48f)
+        drawLine(secondary.copy(alpha = 0.30f), Offset(w * 0.24f, scanY), Offset(w * 0.76f, scanY), strokeWidth = 1.dp.toPx())
     }
 }
 
@@ -2488,11 +2558,11 @@ private fun Reactor(flavor: String) {
             drawCircle(core, 3.dp.toPx(), c)
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(symbol, color = Color.White, fontSize = 46.sp, fontWeight = FontWeight.Light)
+            RobotProfile(flavor, rotation, pulse)
             Text(label, color = core, fontSize = 8.sp, letterSpacing = 1.3.sp)
             Spacer(Modifier.height(8.dp))
             Text("RADAR " + rotation.toInt().toString().padStart(3, '0') + "°", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            Text("SIGNAL 98.7%  •  SCANNING", color = secondary, fontSize = 8.sp, letterSpacing = 0.8.sp)
+            Text("OPTICS ACTIVE  •  HUD SCAN", color = secondary, fontSize = 8.sp, letterSpacing = 0.8.sp)
         }
     }
 }
