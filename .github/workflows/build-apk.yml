@@ -3,6 +3,8 @@ name: Build JARVIS, ULTRON, MAYA and BIJLI APKs
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [ "main" ]
   push:
     branches: [ "main", "feature/four-assistant-communication", "feature/jarvis-offline-qwen", "feature/shared-context-ledger", "feature/shared-assistant-communication", "feature/build180-preserved-upgrade", "feature/build-186-power-hud-secure-ipc" ]
 
