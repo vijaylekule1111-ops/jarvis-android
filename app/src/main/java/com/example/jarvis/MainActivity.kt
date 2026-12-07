@@ -730,7 +730,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Return only one route word, with no explanation or punctuation.
 
                         USER REQUEST:
-                        \${command.take(3500)}
+                        ${command.take(3500)}
                     """.trimIndent()
                     askJarvis(listOf("YOU" to routingPrompt), assistant = "jarvis", maxTokens = 24) { routeResult ->
                         isLoading = false
@@ -762,14 +762,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     Give a complete, accurate, useful answer. Be clear about uncertainty.
                                     Do not claim that other assistants answered.
                                     User request:
-                                    \${command.take(3500)}
+                                    ${command.take(3500)}
                                 """.trimIndent()
                                 try {
                                     val messageId = sendAssistantCommand(packageName, assistantId, specialistPrompt, "com.example.jarvis")
-                                    messages = messages + ("JARVIS" to "Routed to $name. Waiting for its actual reply from the installed app (message \${messageId.take(8)}).")
+                                    messages = messages + ("JARVIS" to "Routed to $name. Waiting for its actual reply from the installed app (message ${messageId.take(8)}).")
                                     status = "AI ROUTER • WAITING FOR $name"
                                 } catch (error: Exception) {
-                                    messages = messages + ("JARVIS" to "Could not contact $name (\${error.message ?: "launch failed"}). JARVIS will answer directly instead.")
+                                    messages = messages + ("JARVIS" to "Could not contact $name (${error.message ?: "launch failed"}). JARVIS will answer directly instead.")
                                     skipAutoRouteOnce = true
                                     submitCommand(command)
                                     skipAutoRouteOnce = false
