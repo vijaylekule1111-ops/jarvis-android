@@ -42,3 +42,18 @@ The Android chat endpoint can enrich time-sensitive questions (latest news, poli
 3. Redeploy the Vercel project so the serverless function receives the new variable.
 
 The key stays on the server and is never shipped inside APKs. If it is not configured, the assistant is instructed not to pretend it searched or invent current events. Search provider usage may incur charges according to the Tavily plan.
+
+
+## Hybrid web-search providers (Build 236)
+
+The backend tries configured providers in this order and automatically falls back when a provider errors or returns no usable results:
+
+1. **Serper** — set `SERPER_API_KEY` (Google web/news results; good primary provider).
+2. **Brave Search** — set `BRAVE_SEARCH_API_KEY` (independent web/news index; fallback).
+3. **Tavily** — set `TAVILY_API_KEY` (AI-oriented search; final fallback).
+
+You may configure one, two, or all three. For the intended hybrid setup, configure Serper and Brave first; Tavily is optional. Add keys in Vercel Project Settings → Environment Variables, then redeploy the backend. Keep all keys server-side; never place them in Android source, APK assets, or GitHub commits.
+
+The backend only searches automatically for time-sensitive requests (latest/current/today/news/politics/elections and similar). Ordinary stable questions continue directly to the AI. When no provider is configured or all providers fail, the assistant must disclose that current sources could not be retrieved rather than fabricate news.
+
+Provider plans, quotas, and prices change; check each provider's current dashboard before enabling paid usage.
