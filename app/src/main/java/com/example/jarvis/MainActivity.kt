@@ -254,6 +254,34 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 val command = rawCommand.trim()
                 if (command.isBlank() || isLoading) return
 
+                // A transport probe should not depend on cloud AI availability.
+                // Reply locally and preserve the original message ID for correlation.
+                if (BuildConfig.FLAVOR != "jarvis" &&
+                    command.startsWith("LIVE TEAM STATUS CHECK", ignoreCase = true)) {
+                    val assistantName = when (BuildConfig.FLAVOR) {
+                        "ultron" -> "ULTRON"
+                        "maya" -> "MAYA"
+                        "bijli" -> "BIJLI"
+                        else -> "ASSISTANT"
+                    }
+                    val probeReply = "$assistantName status: Active. Message received and processed."
+                    messages = messages + ("YOU" to command) + (assistantName to probeReply)
+                    input = ""
+                    status = "TEAM STATUS • ACTIVE"
+                    val replyTo = pendingIncomingReplyTo
+                    val messageId = pendingIncomingMessageId
+                    pendingIncomingReplyTo = null
+                    pendingIncomingMessageId = null
+                    if (!replyTo.isNullOrBlank() && !messageId.isNullOrBlank()) {
+                        runCatching { sendAssistantReply(replyTo, probeReply, messageId) }
+                            .onFailure {
+                                Toast.makeText(this@MainActivity, "Could not return the status reply to JARVIS.", Toast.LENGTH_LONG).show()
+                            }
+                    }
+                    speak(probeReply, language)
+                    return
+                }
+
                 if (BuildConfig.FLAVOR == "jarvis") {
                     val normalizedCommand = command.lowercase(Locale.ROOT).replace(Regex("\\s+"), " ").trim()
                     val onlineModeCommands = setOf(
