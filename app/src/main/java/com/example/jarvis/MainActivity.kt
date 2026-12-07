@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.ClickableText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.animation.core.LinearEasing
@@ -50,11 +51,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1058,8 +1065,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 messages.takeLast(6).forEach { (who, text) ->
                                     Text(who, color = Cyan, fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold)
-                                    Text(text, color = Color.White, fontSize = 14.sp,
-                                        modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
+                                    LinkedAssistantText(text, Modifier.padding(top = 4.dp, bottom = 10.dp))
                                 }
                             }
                         }
@@ -1075,8 +1081,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     councilTranscript.forEach { (speaker, line) ->
                                         Text(speaker, color = Cyan, fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold)
-                                        Text(line, color = Color.White, fontSize = 14.sp,
-                                            modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
+                                        LinkedAssistantText(line, Modifier.padding(top = 4.dp, bottom = 10.dp))
                                     }
                                 }
                             }
@@ -2279,6 +2284,49 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 private fun LanguageChip(label: String, tag: String, selected: String, onSelect: (String) -> Unit) {
     FilterChip(selected = selected == tag, onClick = { onSelect(tag) },
         label = { Text(label, fontSize = 12.sp) })
+}
+
+@Composable
+private fun LinkedAssistantText(text: String, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val linkedText = remember(text) {
+        buildAnnotatedString {
+            var cursor = 0
+            val urlPattern = Regex("https?://[^\\\\s<>]+")
+            urlPattern.findAll(text).forEach { match ->
+                val rawUrl = match.value
+                val cleanUrl = rawUrl.trimEnd('.', ',', ';', ':', ')', ']', '}')
+                append(text.substring(cursor, match.range.first))
+                if (cleanUrl.isNotEmpty()) {
+                    pushStringAnnotation(tag = "URL", annotation = cleanUrl)
+                    withStyle(SpanStyle(color = Color(0xFF72DFFF), textDecoration = TextDecoration.Underline)) {
+                        append(cleanUrl)
+                    }
+                    pop()
+                    append(rawUrl.substring(cleanUrl.length))
+                } else {
+                    append(rawUrl)
+                }
+                cursor = match.range.last + 1
+            }
+            append(text.substring(cursor))
+        }
+    }
+    ClickableText(
+        text = linkedText,
+        modifier = modifier,
+        style = TextStyle(color = Color.White, fontSize = 14.sp),
+        onClick = { offset ->
+            val url = linkedText.getStringAnnotations("URL", offset, offset).firstOrNull()?.item
+            if (!url.isNullOrBlank()) {
+                runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                }.onFailure {
+                    Toast.makeText(context, "Could not open this source link.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    )
 }
 
 @Composable
