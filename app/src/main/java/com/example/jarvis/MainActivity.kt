@@ -252,12 +252,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
             fun submitCommand(rawCommand: String) {
                 val command = rawCommand.trim()
-                if (command.isBlank() || isLoading) return
+                val isTeamStatusProbe = BuildConfig.FLAVOR != "jarvis" &&
+                    command.startsWith("LIVE TEAM STATUS CHECK", ignoreCase = true)
+                // A status probe must still be answered when an assistant's normal
+                // AI request is busy; it is a lightweight transport-level response.
+                if (command.isBlank() || (isLoading && !isTeamStatusProbe)) return
 
                 // A transport probe should not depend on cloud AI availability.
                 // Reply locally and preserve the original message ID for correlation.
-                if (BuildConfig.FLAVOR != "jarvis" &&
-                    command.startsWith("LIVE TEAM STATUS CHECK", ignoreCase = true)) {
+                if (isTeamStatusProbe) {
                     val assistantName = when (BuildConfig.FLAVOR) {
                         "ultron" -> "ULTRON"
                         "maya" -> "MAYA"
