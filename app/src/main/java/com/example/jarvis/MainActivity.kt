@@ -561,19 +561,26 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     messages = messages + ("YOU" to command) + ("JARVIS" to "Sending live status requests to all three specialist apps. Waiting for their actual replies...")
                     input = ""
                     status = "TEAM STATUS • CONTACTING SPECIALISTS"
+                    messages = messages + ("JARVIS" to "I will contact each assistant one at a time so Android can open each app and deliver its request.")
                     val dispatchResults = mutableListOf<String>()
-                    targets.forEach { (name, packageName, assistantId) ->
-                        val probe = "LIVE TEAM STATUS CHECK. This is a direct message from JARVIS. Reply briefly as $name and confirm that this app received and processed this message. Do not claim another assistant is online. If you cannot answer, return the actual error."
-                        try {
-                            val messageId = sendAssistantCommand(packageName, assistantId, probe, "com.example.jarvis")
-                            dispatchResults.add("$name request sent (${messageId.take(8)}).")
-                        } catch (error: Exception) {
-                            dispatchResults.add("$name could not be contacted: ${error.message ?: "launch failed"}.")
-                        }
+                    val dispatchHandler = android.os.Handler(mainLooper)
+                    targets.forEachIndexed { index, target ->
+                        val (name, packageName, assistantId) = target
+                        dispatchHandler.postDelayed({
+                            val probe = "LIVE TEAM STATUS CHECK. This is a direct message from JARVIS. Reply briefly as $name and confirm that this app received and processed this message. Do not claim another assistant is online. If you cannot answer, return the actual error."
+                            try {
+                                val messageId = sendAssistantCommand(packageName, assistantId, probe, "com.example.jarvis")
+                                dispatchResults.add("$name request sent (${messageId.take(8)}).")
+                            } catch (error: Exception) {
+                                dispatchResults.add("$name could not be contacted: ${error.message ?: "launch failed"}.")
+                            }
+                            if (index == targets.lastIndex) {
+                                val dispatchSummary = dispatchResults.joinToString(" ")
+                                messages = messages + ("JARVIS" to "$dispatchSummary Actual online status will be confirmed only when each app's correlated reply arrives.")
+                                speak("I have contacted ULTRON, MAYA and BIJLI one by one. I will report only the replies that return.", language)
+                            }
+                        }, index * 2500L)
                     }
-                    val dispatchSummary = dispatchResults.joinToString(" ")
-                    messages = messages + ("JARVIS" to "$dispatchSummary Actual online status will be confirmed only when each app's correlated reply arrives.")
-                    speak("I have sent live status requests to ULTRON, MAYA and BIJLI. I will report only the replies that return.", language)
                     return
                 }
 
@@ -1232,6 +1239,20 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 Toast.makeText(this, "I couldn't generate the team debate. Check the internet connection and try again.", Toast.LENGTH_LONG).show()
             }
         }
+    }
+
+    private fun startStartupTeamWelcome() {
+        val script = JSONArray()
+        val introductions = listOf(
+            "com.example.jarvis" to "I am JARVIS. I am ready to work, Boss.",
+            "com.example.ultron" to "I am ULTRON. Like JARVIS, I am also ready to work.",
+            "com.example.maya" to "I am MAYA. I am also ready to help you, Boss.",
+            "com.example.bijli" to "सब तैयार हैं, तो मैं भी ready हूँ!"
+        )
+        introductions.forEach { (packageName, line) ->
+            script.put(JSONObject().put("package", packageName).put("line", line))
+        }
+        speakTeamTurn(script.toString(), 0)
     }
 
     private fun startTeamMeeting(language: String) {
@@ -1929,20 +1950,24 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 speakTeamTurn(meetingScript, meetingIndex)
                 return
             }
-            // Play the original startup music first, then speak the welcome message.
+            // Play startup music, then let the four assistants introduce themselves in sequence.
             playStartupBgm()
             Thread {
                 try { Thread.sleep(4900L) } catch (_: InterruptedException) { }
                 runOnUiThread {
                     if (!isFinishing && ttsReady) {
-                        val greeting = when (BuildConfig.FLAVOR) {
-                            "ultron" -> "Hi Boss, मैं आपकी क्या मदद करूँ?"
-                            "maya" -> "Hello my sweet boss. I love you."
-                            "bijli" -> "क्या बॉस, नाराज़ हो क्या?"
-                            else -> "क्या बात है बॉस, आज आपकी सेवा में बंदा हाज़िर है।"
+                        if (BuildConfig.FLAVOR == "jarvis") {
+                            startStartupTeamWelcome()
+                        } else {
+                            val greeting = when (BuildConfig.FLAVOR) {
+                                "ultron" -> "Hi Boss, मैं आपकी क्या मदद करूँ?"
+                                "maya" -> "Hello my sweet boss. I love you."
+                                "bijli" -> "क्या बॉस, नाराज़ हो क्या?"
+                                else -> "क्या बात है बॉस, आज आपकी सेवा में बंदा हाज़िर है।"
+                            }
+                            val greetingLanguage = if (BuildConfig.FLAVOR == "maya") languageTag else "hi-IN"
+                            speak(greeting, greetingLanguage)
                         }
-                        val greetingLanguage = if (BuildConfig.FLAVOR == "maya") languageTag else "hi-IN"
-                        speak(greeting, greetingLanguage)
                     }
                 }
             }.start()
