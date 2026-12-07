@@ -31,3 +31,21 @@ Success response:
 ```
 
 The endpoint limits message count and length and includes a basic per-instance request throttle. This in-memory throttle is best-effort and is not a substitute for a persistent rate limiter or provider-side spending controls. Before sharing the app publicly, add stronger abuse protection and monitor API usage. Keep your API key private.
+
+
+## Live web search (Serper only)
+
+All four APKs use the same backend, so one Serper API key enables live search for JARVIS, ULTRON, MAYA, and BIJLI.
+
+1. Create or sign in to your account at [Serper](https://serper.dev/) and copy your API key.
+2. In Vercel Project Settings → Environment Variables, add:
+   - Name: `SERPER_API_KEY`
+   - Value: your Serper API key
+3. Apply it to the Production environment (and Preview too if you test preview deployments).
+4. Redeploy the Vercel backend.
+
+The backend uses Serper's Google web-search endpoint for general current information and its news endpoint for news/current-affairs queries. It requests India-focused English results. The key remains server-side; never put it in Android source code, APK assets, GitHub commits, or chat.
+
+No Brave or Tavily key is required. If Serper is not configured, returns an error, or provides no usable results, the assistant must disclose that live search could not be verified rather than invent current facts. Stable everyday questions continue directly to the AI without a web search.
+
+Serper usage is subject to the account's current quota and pricing. Check the Serper dashboard before relying on paid usage.
