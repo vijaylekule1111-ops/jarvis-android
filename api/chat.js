@@ -148,71 +148,51 @@ export default async function handler(req, res) {
   const newsTopic = /\\b(news|politic(?:s|al)|election|current affairs|breaking|headlines)\\b/i.test(latestUserMessage);
 
   async function fetchLiveSearch() {
-    const failures = [];
-    const addResults = (items, provider) => (Array.isArray(items) ? items : []).slice(0, 5).map((item) => ({
-      provider,
-      title: String(item.title || item.name || "Source").slice(0, 180),
-      url: String(item.link || item.url || item.href || "").slice(0, 500),
-      published: String(item.date || item.published_date || item.age || "date not provided").slice(0, 100),
-      excerpt: String(item.snippet || item.content || item.description || "").slice(0, 900)
-    })).filter((item) => item.url.startsWith("https://") || item.url.startsWith("http://"));
-
-    // Try independent providers in order. A provider outage or quota error
-    // automatically falls through to the next configured provider.
-    if (process.env.SERPER_API_KEY) {
-      try {
-        const response = await fetch("https://google.serper.dev/search", {
-          method: "POST",
-          headers: { "X-API-KEY": process.env.SERPER_API_KEY, "Content-Type": "application/json" },
-          body: JSON.stringify({ q: latestUserMessage.slice(0, 500), num: 5, ...(newsTopic ? { tbm: "nws" } : {}) })
-        });
-        const data = await response.json();
-        if (response.ok) {
-          const results = addResults(newsTopic ? data.news : data.organic, "Serper");
-          if (results.length) return { provider: "Serper", results };
-        } else failures.push(`Serper HTTP ${response.status}`);
-      } catch (error) { failures.push("Serper network error"); }
+    if (!process.env.SERPER_API_KEY) {
+      return { provider: null, results: [], error: "SERPER_API_KEY is not configured" };
     }
 
-    if (process.env.BRAVE_SEARCH_API_KEY) {
-      try {
-        const params = new URLSearchParams({ q: latestUserMessage.slice(0, 500), count: "5" });
-        if (newsTopic) params.set("freshness", /\\b(today|breaking|right now|latest)\\b/i.test(latestUserMessage) ? "pd" : "pw");
-        const response = await fetch(`https://api.search.brave.com/res/v1/${newsTopic ? "news" : "web"}/search?${params}`, {
-          headers: { "X-Subscription-Token": process.env.BRAVE_SEARCH_API_KEY, "Accept": "application/json" }
-        });
-        const data = await response.json();
-        if (response.ok) {
-          const results = addResults(newsTopic ? data.results : data.web?.results, "Brave");
-          if (results.length) return { provider: "Brave", results };
-        } else failures.push(`Brave HTTP ${response.status}`);
-      } catch (error) { failures.push("Brave network error"); }
-    }
+    try {
+      const endpoint = newsTopic
+        ? "https://google.serper.dev/news"
+        : "https://google.serper.dev/search";
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "X-API-KEY": process.env.SERPER_API_KEY,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          q: latestUserMessage.slice(0, 500),
+          gl: "in",
+          hl: "en",
+          num: 5,
+          ...(newsTopic && /\\b(today|breaking|right now|latest)\\b/i.test(latestUserMessage)
+            ? { tbs: "qdr:d" }
+            : {})
+        })
+      });
 
-    if (process.env.TAVILY_API_KEY) {
-      try {
-        const response = await fetch("https://api.tavily.com/search", {
-          method: "POST",
-          headers: { "Authorization": `Bearer ${process.env.TAVILY_API_KEY}`, "Content-Type": "application/json" },
-          body: JSON.stringify({
-            query: latestUserMessage.slice(0, 500),
-            search_depth: "basic",
-            topic: newsTopic ? "news" : "general",
-            time_range: /\\b(today|breaking|right now|latest)\\b/i.test(latestUserMessage) ? "day" : "week",
-            max_results: 5,
-            include_answer: true,
-            include_raw_content: false
-          })
-        });
-        const data = await response.json();
-        if (response.ok) {
-          const results = addResults(data.results, "Tavily");
-          if (results.length) return { provider: "Tavily", results, summary: String(data.answer || "").slice(0, 1600) };
-        } else failures.push(`Tavily HTTP ${response.status}`);
-      } catch (error) { failures.push("Tavily network error"); }
-    }
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        console.error("Serper search failed:", response.status);
+        return { provider: null, results: [], error: `Serper HTTP ${response.status}` };
+      }
 
-    return { provider: null, results: [], failures };
+      const items = newsTopic ? data.news : data.organic;
+      const results = (Array.isArray(items) ? items : []).slice(0, 5).map((item) => ({
+        provider: "Serper",
+        title: String(item.title || "Source").slice(0, 180),
+        url: String(item.link || "").slice(0, 500),
+        published: String(item.date || "date not provided").slice(0, 100),
+        excerpt: String(item.snippet || item.description || "").slice(0, 900)
+      })).filter((item) => item.url.startsWith("https://") || item.url.startsWith("http://"));
+
+      return { provider: results.length ? "Serper" : null, results };
+    } catch (error) {
+      console.error("Serper network error:", error?.message || error);
+      return { provider: null, results: [], error: "Serper network error" };
+    }
   }
 
   try {
