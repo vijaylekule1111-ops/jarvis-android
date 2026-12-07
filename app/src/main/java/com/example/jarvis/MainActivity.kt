@@ -475,6 +475,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     status = "MESSAGE DELIVERED • $sender"
                     pendingExternalMessageId = null
                     pendingExternalSender = null
+                    pendingIncomingMessageId = null
                     return
                 }
 
@@ -487,6 +488,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     status = "INTER-APP REPLY RECEIVED"
                     pendingExternalMessageId = null
                     pendingExternalSender = null
+                    pendingIncomingMessageId = null
                     speak(reply, language)
                     return
                 }
