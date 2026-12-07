@@ -1418,7 +1418,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             "com.example.jarvis" to "I am JARVIS. I am ready to work, Boss.",
             "com.example.ultron" to "I am ULTRON. Like JARVIS, I am also ready to work.",
             "com.example.maya" to "I am MAYA. I am also ready to help you, Boss.",
-            "com.example.bijli" to "सब तैयार हैं, तो मैं भी ready हूँ!"
+            "com.example.bijli" to "सब तैयार हैं, तो मैं भी ready हूँ!",
+            // Return the foreground to JARVIS after BIJLI's final startup greeting.
+            "com.example.jarvis" to "All systems are online. I am back at the command console, Boss. Awaiting your instructions."
         )
         introductions.forEach { (packageName, line) ->
             script.put(JSONObject().put("package", packageName).put("line", line))
