@@ -1,9 +1,12 @@
 name: Build JARVIS, ULTRON, MAYA and BIJLI APKs
+# CI includes the offline Qwen integration branch
 
 on:
   workflow_dispatch:
-  push:
+  pull_request:
     branches: [ "main" ]
+  push:
+    branches: [ "main", "feature/four-assistant-communication", "feature/jarvis-offline-qwen", "feature/shared-context-ledger", "feature/shared-assistant-communication", "feature/build180-preserved-upgrade", "feature/build-186-power-hud-secure-ipc", "fix/team-status-real-ipc", "fix/local-team-status-probe-replies" ]
 
 jobs:
   build:

@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -51,16 +52,22 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import java.util.Locale
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONArray
 import org.json.JSONObject
+import com.example.jarvis.security.KeystoreMacManager
+import com.example.jarvis.security.SharedContextLedger
 
 private val Navy = Color(0xFF050B16)
 private val Panel = Color(0xFF0B1A2B)
@@ -71,13 +78,23 @@ private const val JARVIS_API_URL = "https://jarvis-android-sigma.vercel.app/api/
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     companion object {
         const val EXTRA_VOICE_COMMAND = "com.example.jarvis.EXTRA_VOICE_COMMAND"
+        const val EXTRA_REPLY_TO_PACKAGE = "com.example.jarvis.EXTRA_REPLY_TO_PACKAGE"
+        const val EXTRA_MESSAGE_ID = "com.example.jarvis.EXTRA_MESSAGE_ID"
+        const val EXTRA_SENDER_ID = "com.example.jarvis.EXTRA_SENDER_ID"
         const val EXTRA_TEAM_SCRIPT = "com.example.jarvis.EXTRA_TEAM_SCRIPT"
         const val EXTRA_TEAM_INDEX = "com.example.jarvis.EXTRA_TEAM_INDEX"
     }
+    private var offlineQwen: OfflineQwenEngine? = null
+    private val contextLedger by lazy { SharedContextLedger(this) }
     private var pendingExternalCommand by mutableStateOf<String?>(null)
+    private var pendingIncomingReplyTo: String? = null
+    private var pendingIncomingMessageId: String? = null
+    private var pendingExternalMessageId: String? = null
+    private var pendingExternalSender: String? = null
     private var pendingTeamScript: String? = null
     private var pendingTeamIndex: Int = 0
     private var teamLanguageTag: String = "hi-IN"
+    private var councilTranscript by mutableStateOf<List<Pair<String, String>>>(emptyList())
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var startupAudioTrack: AudioTrack? = null
@@ -155,15 +172,24 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pendingExternalCommand = intent.getStringExtra(EXTRA_VOICE_COMMAND)
+        pendingIncomingReplyTo = intent.getStringExtra(EXTRA_REPLY_TO_PACKAGE)
+        pendingIncomingMessageId = intent.getStringExtra(EXTRA_MESSAGE_ID)
+        pendingExternalMessageId = intent.getStringExtra(EXTRA_MESSAGE_ID)
+        pendingExternalSender = intent.getStringExtra(EXTRA_SENDER_ID)
         pendingTeamScript = intent.getStringExtra(EXTRA_TEAM_SCRIPT)
         pendingTeamIndex = intent.getIntExtra(EXTRA_TEAM_INDEX, 0)
         tts = TextToSpeech(this, this)
+        if (BuildConfig.FLAVOR == "jarvis") offlineQwen = OfflineQwenEngine(this)
 
         setContent {
             var language by remember { mutableStateOf("en-IN") }
             var input by remember { mutableStateOf("") }
             var status by remember { mutableStateOf("SYSTEM STANDBY") }
             var isLoading by remember { mutableStateOf(false) }
+            var aiMode by remember { mutableStateOf(if (BuildConfig.FLAVOR == "jarvis") getSharedPreferences("jarvis_ai_settings", MODE_PRIVATE).getString("ai_mode", "online") ?: "online" else "online") }
+            var offlineReady by remember { mutableStateOf(false) }
+            var offlineLoading by remember { mutableStateOf(false) }
+            var offlineProgressText by remember { mutableStateOf("Qwen model not installed in JARVIS yet.") }
             var generatedDesign by remember { mutableStateOf<Bitmap?>(null) }
             var messages by remember {
                 val assistantName = when (BuildConfig.FLAVOR) {
@@ -182,9 +208,318 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
             languageTag = language
 
+            fun prepareOfflineQwen() {
+                if (offlineLoading || offlineReady) return
+                offlineLoading = true
+                offlineProgressText = "Preparing Qwen download…"
+                status = "SETTING UP OFFLINE AI"
+                offlineQwen?.downloadAndLoad(
+                    onProgress = { downloaded, total ->
+                        val percent = if (total > 0L) (downloaded * 100L / total).coerceIn(0L, 100L) else 0L
+                        runOnUiThread { offlineProgressText = "Downloading Qwen model: $percent%" }
+                    },
+                    onStatus = { message ->
+                        runOnUiThread { offlineProgressText = message }
+                    },
+                    onReady = { result ->
+                        runOnUiThread {
+                            offlineLoading = false
+                            result.onSuccess {
+                                offlineReady = true
+                                aiMode = "offline"
+                                getSharedPreferences("jarvis_ai_settings", MODE_PRIVATE).edit().putString("ai_mode", "offline").apply()
+                                offlineProgressText = "Qwen is loaded. Offline AI is ready."
+                                status = "OFFLINE AI READY"
+                                Toast.makeText(this@MainActivity, "Qwen offline AI is ready.", Toast.LENGTH_LONG).show()
+                            }.onFailure { error ->
+                                offlineProgressText = "Qwen setup failed: ${error.message ?: "Unknown error"}"
+                                status = "OFFLINE AI ERROR"
+                                Toast.makeText(this@MainActivity, offlineProgressText, Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                ) ?: run {
+                    offlineLoading = false
+                    offlineProgressText = "Offline engine is unavailable."
+                }
+            }
+
+            LaunchedEffect(Unit) {
+                if (BuildConfig.FLAVOR == "jarvis" && aiMode == "offline") {
+                    prepareOfflineQwen()
+                }
+            }
+
             fun submitCommand(rawCommand: String) {
                 val command = rawCommand.trim()
                 if (command.isBlank() || isLoading) return
+
+                // A transport probe should not depend on cloud AI availability.
+                // Reply locally and preserve the original message ID for correlation.
+                if (BuildConfig.FLAVOR != "jarvis" &&
+                    command.startsWith("LIVE TEAM STATUS CHECK", ignoreCase = true)) {
+                    val assistantName = when (BuildConfig.FLAVOR) {
+                        "ultron" -> "ULTRON"
+                        "maya" -> "MAYA"
+                        "bijli" -> "BIJLI"
+                        else -> "ASSISTANT"
+                    }
+                    val probeReply = "$assistantName status: Active. Message received and processed."
+                    messages = messages + ("YOU" to command) + (assistantName to probeReply)
+                    input = ""
+                    status = "TEAM STATUS • ACTIVE"
+                    val replyTo = pendingIncomingReplyTo
+                    val messageId = pendingIncomingMessageId
+                    pendingIncomingReplyTo = null
+                    pendingIncomingMessageId = null
+                    if (!replyTo.isNullOrBlank() && !messageId.isNullOrBlank()) {
+                        runCatching { sendAssistantReply(replyTo, probeReply, messageId) }
+                            .onFailure {
+                                Toast.makeText(this@MainActivity, "Could not return the status reply to JARVIS.", Toast.LENGTH_LONG).show()
+                            }
+                    }
+                    speak(probeReply, language)
+                    return
+                }
+
+                if (BuildConfig.FLAVOR == "jarvis") {
+                    val normalizedCommand = command.lowercase(Locale.ROOT).replace(Regex("\\s+"), " ").trim()
+                    val onlineModeCommands = setOf(
+                        "switch to online mode", "enable online mode", "activate online mode",
+                        "go online", "online mode", "ऑनलाइन मोड चालू करो", "ऑनलाइन मोड चालू करें",
+                        "ऑनलाइन मोड सक्रिय करो", "ऑनलाइन मोड में जाओ", "ऑनलाइन मोड सुरू करा",
+                        "ऑनलाइन मोड सुरू कर", "ऑनलाइन मोड चालू करा"
+                    )
+                    val offlineModeCommands = setOf(
+                        "switch to offline mode", "enable offline mode", "activate offline mode",
+                        "go offline", "offline mode", "ऑफलाइन मोड चालू करो", "ऑफलाइन मोड चालू करें",
+                        "ऑफलाइन मोड सक्रिय करो", "ऑफलाइन मोड सुरू करा", "ऑफलाइन मोड सुरू कर"
+                    )
+                    if (normalizedCommand in onlineModeCommands) {
+                        aiMode = "online"
+                        getSharedPreferences("jarvis_ai_settings", MODE_PRIVATE).edit().putString("ai_mode", "online").apply()
+                        val reply = "Online AI mode selected. New AI requests will use the Vercel/Groq backend. Say 'check online backend' to verify a live AI response."
+                        messages = messages + ("YOU" to command) + ("JARVIS" to reply)
+                        input = ""
+                        status = "ONLINE AI SELECTED"
+                        speak(reply, language)
+                        return
+                    }
+                    if (normalizedCommand in offlineModeCommands) {
+                        if (offlineReady) {
+                            aiMode = "offline"
+                            getSharedPreferences("jarvis_ai_settings", MODE_PRIVATE).edit().putString("ai_mode", "offline").apply()
+                            val reply = "Offline AI mode activated. New AI requests will use the on-device Qwen model."
+                            messages = messages + ("YOU" to command) + ("JARVIS" to reply)
+                            input = ""
+                            status = "OFFLINE AI SELECTED"
+                            speak(reply, language)
+                        } else {
+                            messages = messages + ("YOU" to command) + ("JARVIS" to "Offline AI is not loaded yet. I am preparing the Qwen model; please wait for the ready confirmation.")
+                            input = ""
+                            prepareOfflineQwen()
+                        }
+                        return
+                    }
+
+                    val modeStatusCommand = normalizedCommand in setOf(
+                        "mode status", "ai mode status", "current ai mode",
+                        "which mode are you in", "are you online",
+                        "are you connected to the online ai backend?"
+                    )
+                    if (modeStatusCommand) {
+                        val reply = when {
+                            aiMode == "offline" && offlineReady -> "Current mode: OFFLINE. The on-device Qwen model is loaded and ready."
+                            aiMode == "offline" -> "Current mode: OFFLINE selected. The on-device Qwen model is not ready yet."
+                            else -> "Current mode: ONLINE selected. This selects the Vercel/Groq backend, but a live connection has not yet been verified. Say 'check online backend' to test it."
+                        }
+                        messages = messages + ("YOU" to command) + ("JARVIS" to reply)
+                        input = ""
+                        status = "AI MODE STATUS"
+                        speak(reply, language)
+                        return
+                    }
+
+                    if (normalizedCommand in setOf(
+                        "check online backend", "test online connection",
+                        "verify online connection", "check backend connection"
+                    )) {
+                        val history = listOf("YOU" to "Reply with exactly: ONLINE_BACKEND_OK")
+                        messages = messages + ("YOU" to command)
+                        input = ""
+                        isLoading = true
+                        status = "VERIFYING VERCEL/GROQ BACKEND"
+                        askJarvis(history, assistant = "jarvis", maxTokens = 24) { result ->
+                            isLoading = false
+                            result.fold(
+                                onSuccess = {
+                                    val reply = "Online backend verified: the Vercel endpoint responded and the Groq AI service generated a reply. Current mode: ONLINE backend available."
+                                    messages = messages + ("JARVIS" to reply)
+                                    status = "ONLINE BACKEND VERIFIED"
+                                    speak(reply, language)
+                                },
+                                onFailure = { error ->
+                                    val reply = "Online backend verification failed: ${error.message ?: "connection error"}. Online mode remains selected, but the backend is currently unreachable."
+                                    messages = messages + ("JARVIS" to reply)
+                                    status = "ONLINE BACKEND UNAVAILABLE"
+                                    speak(reply, language)
+                                }
+                            )
+                        }
+                        return
+                    }
+                }
+
+                if (BuildConfig.FLAVOR == "jarvis" &&
+                    command.lowercase(Locale.ROOT) in setOf(
+                        "security hmac self-test",
+                        "test hmac",
+                        "security mac self-test",
+                        "test security mac",
+                        "सिक्योरिटी मैक टेस्ट"
+                    )) {
+                    val manager = KeystoreMacManager()
+                    val payload = "JARVIS-ANDROID-KEYSTORE-MAC-SELF-TEST".toByteArray(Charsets.UTF_8)
+                    val criticalAlias = "jarvis.mac.critical.selftest"
+                    val nonCriticalAlias = "jarvis.mac.noncritical.selftest"
+                    val report = StringBuilder()
+                    try {
+                        try {
+                            val critical = manager.createKey(criticalAlias, critical = true)
+                            val criticalMac = manager.computeMac(criticalAlias, payload)
+                            val criticalVerified = manager.verifyMac(criticalAlias, payload, criticalMac)
+                            report.append("Critical HMAC: hardware-backed key available; self-test ")
+                                .append(if (criticalVerified) "passed." else "FAILED.")
+                        } catch (error: Exception) {
+                            report.append("Critical HMAC: FAIL-CLOSED (")
+                                .append(error.message ?: "hardware-backed key unavailable")
+                                .append(").")
+                        }
+                        report.append(" ")
+                        try {
+                            val nonCritical = manager.createKey(nonCriticalAlias, critical = false)
+                            val mac = manager.computeMac(nonCriticalAlias, payload)
+                            val verified = manager.verifyMac(nonCriticalAlias, payload, mac)
+                            report.append("Non-critical HMAC: ")
+                                .append(if (nonCritical.hardwareBacked) "hardware-backed" else "software-backed Android Keystore")
+                                .append("; self-test ")
+                                .append(if (verified) "passed." else "FAILED.")
+                        } catch (error: Exception) {
+                            report.append("Non-critical MAC: unavailable (")
+                                .append(error.message ?: "Keystore error")
+                                .append(").")
+                        }
+                        report.append(" This is an Android HMAC (Message Authentication Code) test, not a macOS audit. It checks local Keystore capability only; it is not remote attestation or a DMA-resistance guarantee.")
+                    } finally {
+                        manager.deleteKey(criticalAlias)
+                        manager.deleteKey(nonCriticalAlias)
+                    }
+                    val reply = report.toString()
+                    messages = messages + ("YOU" to command) + ("JARVIS" to reply)
+                    input = ""
+                    status = "KEYSTORE MAC SELF-TEST"
+                    speak(reply, language)
+                    return
+                }
+
+                val ledgerEntriesMatch = Regex(
+                    "^(?:show|display|list)\\s+(?:last\\s+)?(\\d{1,2})?\\s*(?:context\\s+)?ledger\\s+entries$",
+                    RegexOption.IGNORE_CASE
+                ).find(command.trim())
+                if (BuildConfig.FLAVOR == "jarvis" && ledgerEntriesMatch != null) {
+                    val requestedLimit = ledgerEntriesMatch.groupValues.getOrNull(1)
+                        ?.toIntOrNull() ?: 10
+                    val limit = requestedLimit.coerceIn(1, 100)
+                    val reply = runCatching {
+                        val verification = contextLedger.verify()
+                        check(verification.valid) { verification.message }
+                        val entries = contextLedger.getLastEntries(limit)
+                        if (entries.isEmpty()) {
+                            "Context ledger is valid, but it contains no entries."
+                        } else {
+                            val formatter = SimpleDateFormat("dd MMM yyyy HH:mm:ss", Locale.getDefault())
+                            "Context ledger: VALID. Showing ${entries.size} newest entries (newest first).\\n" +
+                                entries.joinToString("\\n\\n") { entry ->
+                                    "#${entry.sequence} | ${formatter.format(Date(entry.timestamp))} | ${entry.eventType} | ${entry.actor}\\n${entry.payload}"
+                                }
+                        }
+                    }.getOrElse { error ->
+                        "Could not retrieve context ledger entries: ${error.message ?: "Unknown ledger error"}"
+                    }
+                    messages = messages + ("YOU" to command) + ("JARVIS" to reply)
+                    input = ""
+                    status = "CONTEXT LEDGER ENTRIES"
+                    speak(reply, language)
+                    return
+                }
+
+                if (BuildConfig.FLAVOR == "jarvis" &&
+                    command.lowercase(Locale.ROOT) in setOf("verify context ledger", "context ledger status", "ledger status")) {
+                    val result = runCatching { contextLedger.verify() }
+                    val reply = result.fold(
+                        onSuccess = { report ->
+                            "Context ledger: ${if (report.valid) "VALID" else "INVALID"}. Entries: ${report.entries}. Hardware-backed key: ${report.hardwareBacked}. ${report.message}"
+                        },
+                        onFailure = { error ->
+                            "Context ledger unavailable or verification failed: ${error.message ?: "Unknown Keystore error"}"
+                        }
+                    )
+                    messages = messages + ("YOU" to command) + ("JARVIS" to reply)
+                    input = ""
+                    status = "CONTEXT LEDGER VERIFICATION"
+                    speak(reply, language)
+                    return
+                }
+
+                val addLedgerEntryMatch = Regex(
+                    "^(?:add|write|record)\\s+context\\s+ledger\\s+(?:test\\s+)?entry\\s*:\\s*(.+)$",
+                    RegexOption.IGNORE_CASE
+                ).find(command.trim())
+                if (BuildConfig.FLAVOR == "jarvis" && addLedgerEntryMatch != null) {
+                    val payload = addLedgerEntryMatch.groupValues[1].trim()
+                    val reply = runCatching {
+                        require(payload.isNotBlank()) { "Ledger entry text cannot be blank." }
+                        val result = contextLedger.append("manual.entry", "USER", payload)
+                        val verification = contextLedger.verify()
+                        check(verification.valid && verification.entries == result.entries) {
+                            "Entry write did not pass read-back verification."
+                        }
+                        "Added and verified context ledger entry #${result.entries}: $payload"
+                    }.getOrElse { error ->
+                        "Context ledger entry was NOT added: ${error.message ?: "Unknown ledger error"}"
+                    }
+                    messages = messages + ("YOU" to command) + ("JARVIS" to reply)
+                    input = ""
+                    status = "CONTEXT LEDGER WRITE"
+                    speak(reply, language)
+                    return
+                }
+
+                if (command.startsWith("__INTERAPP_ACK__:", ignoreCase = true)) {
+                    val messageId = command.substringAfter(":").trim()
+                    val sender = pendingExternalSender?.substringAfterLast(".")?.uppercase(Locale.ROOT) ?: "ASSISTANT"
+                    messages = messages + ("DELIVERY ACK" to "$sender received message ${messageId.take(8)}.")
+                    input = ""
+                    status = "MESSAGE DELIVERED • $sender"
+                    pendingExternalMessageId = null
+                    pendingExternalSender = null
+                    pendingIncomingMessageId = null
+                    return
+                }
+
+                if (command.startsWith("__INTERAPP_REPLY__:", ignoreCase = true)) {
+                    val reply = command.substringAfter(":").trim()
+                    val sender = pendingExternalSender?.substringAfterLast(".")?.uppercase(Locale.ROOT) ?: "ASSISTANT"
+                    val messageId = pendingExternalMessageId?.take(8)?.let { " • $it" } ?: ""
+                    messages = messages + ("$sender REPLY$messageId" to reply)
+                    input = ""
+                    status = "INTER-APP REPLY RECEIVED"
+                    pendingExternalMessageId = null
+                    pendingExternalSender = null
+                    pendingIncomingMessageId = null
+                    speak(reply, language)
+                    return
+                }
 
                 // Task-result messages travel BIJLI -> MAYA -> JARVIS.
                 if (command.startsWith("__TASK_RESULT__:", ignoreCase = true)) {
@@ -207,6 +542,38 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     return
                 }
 
+                // TEAM STATUS is a real cross-app probe, not a question for JARVIS's own model.
+                // Each specialist receives an explicit command and must return its own response.
+                val normalizedTeamStatus = command.trim()
+                val isTeamStatusRequest = Regex(
+                    "^(?:team\\s+status|check\\s+team\\s+status|team\\s+online\\s+status)\\b.*$",
+                    RegexOption.IGNORE_CASE
+                ).matches(normalizedTeamStatus)
+                if (BuildConfig.FLAVOR == "jarvis" && isTeamStatusRequest) {
+                    val targets = listOf(
+                        Triple("ULTRON", "com.example.ultron", "ultron"),
+                        Triple("MAYA", "com.example.maya", "maya"),
+                        Triple("BIJLI", "com.example.bijli", "bijli")
+                    )
+                    messages = messages + ("YOU" to command) + ("JARVIS" to "Sending live status requests to all three specialist apps. Waiting for their actual replies...")
+                    input = ""
+                    status = "TEAM STATUS • CONTACTING SPECIALISTS"
+                    val dispatchResults = mutableListOf<String>()
+                    targets.forEach { (name, packageName, assistantId) ->
+                        val probe = "LIVE TEAM STATUS CHECK. This is a direct message from JARVIS. Reply briefly as $name and confirm that this app received and processed this message. Do not claim another assistant is online. If you cannot answer, return the actual error."
+                        try {
+                            val messageId = sendAssistantCommand(packageName, assistantId, probe, "com.example.jarvis")
+                            dispatchResults.add("$name request sent (${messageId.take(8)}).")
+                        } catch (error: Exception) {
+                            dispatchResults.add("$name could not be contacted: ${error.message ?: "launch failed"}.")
+                        }
+                    }
+                    val dispatchSummary = dispatchResults.joinToString(" ")
+                    messages = messages + ("JARVIS" to "$dispatchSummary Actual online status will be confirmed only when each app's correlated reply arrives.")
+                    speak("I have sent live status requests to ULTRON, MAYA and BIJLI. I will report only the replies that return.", language)
+                    return
+                }
+
                 val meetingCommand = command.lowercase(Locale.ROOT)
                     .replace(Regex("^[\\s,]*(?:hey\\s+)?jarvis[\\s,:-]*"), "").trim()
                 val hindiTeamCommand =
@@ -214,13 +581,18 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         .containsMatchIn(meetingCommand) ||
                     Regex("^(?:बातचीत|चर्चा|काउंसिल|मीटिंग|बहस)\\s+शुरू\\s+करो.*$", RegexOption.IGNORE_CASE)
                         .containsMatchIn(meetingCommand)
-                val councilTopic = Regex("^(?:start team council|team council|team council about|council about)\\s+(.+)$", RegexOption.IGNORE_CASE)
-                    .find(meetingCommand)?.groupValues?.get(1)?.trim()
-                    ?: if (hindiTeamCommand) {
+                val councilMatch = Regex(
+                    "^(?:(?:please\\s+)?(?:start|begin|convene)\\s+(?:the\\s+)?team\\s+council|(?:let'?s\\s+)?convene\\s+(?:the\\s+)?team\\s+council|team\\s+council|council)(?:\\s+(?:about\\s+)?(.+))?$",
+                    RegexOption.IGNORE_CASE
+                ).find(meetingCommand)
+                val councilTopic = councilMatch?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() }
+                    ?: if (councilMatch != null) {
+                        "Review current project status, identify blockers and risks, agree the next 30-day priorities, and assign measurable action items across JARVIS, ULTRON, MAYA, and BIJLI."
+                    } else if (hindiTeamCommand) {
                         "ULTRON, MAYA और BIJLI के साथ टीम सहयोग, एक-दूसरे के जवाबों पर प्रतिक्रिया, सवाल और जरूरत पड़ने पर असहमति"
                     } else null
                 if (BuildConfig.FLAVOR == "jarvis" && !councilTopic.isNullOrBlank()) {
-                    val councilLanguage = if (meetingCommand.any { it in '\u0900'..'\u097F' }) "hi-IN" else language
+                    val councilLanguage = detectLanguageTag(meetingCommand)
                     messages = messages + ("YOU" to command) + ("JARVIS" to "टीम चर्चा शुरू कर रहा हूँ। सभी assistant एक-एक करके अपनी राय देंगे।")
                     input = ""
                     status = "INTELLIGENT TEAM COUNCIL"
@@ -255,7 +627,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 }
 
                 if (BuildConfig.FLAVOR == "jarvis" && shouldAutoRouteToTeam(meetingCommand)) {
-                    val councilLanguage = if (meetingCommand.any { it in '\u0900'..'\u097F' }) "hi-IN" else language
+                    val councilLanguage = detectLanguageTag(meetingCommand)
                     messages = messages + ("YOU" to command) + ("JARVIS" to "यह काम टीम के लिए उपयुक्त है। मैं इसे ULTRON, MAYA और BIJLI के साथ बाँटकर चर्चा शुरू कर रहा हूँ।")
                     input = ""
                     status = "AUTO TEAM COORDINATION"
@@ -359,17 +731,45 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 isLoading = true
                 setOrbState(WakeWordService.STATE_THINKING)
 
-                askJarvis(updatedMessages.takeLast(12)) { result ->
+                val handleAiResult: (Result<String>) -> Unit = { result ->
                     isLoading = false
                     result.onSuccess { reply ->
-                        messages = messages + ("JARVIS" to reply)
-                        status = "AI RESPONSE READY"
-                        speak(reply, language)
+                        val asksTeamStructure = Regex("\\b(team|structure|roles?|assistants?)\\b", RegexOption.IGNORE_CASE).containsMatchIn(command) &&
+                            listOf("JARVIS", "ULTRON", "MAYA", "BIJLI").all { command.contains(it, ignoreCase = true) }
+                        val falselyDeniesTeam = Regex("single[ ,-]+unified|only one assistant|not part of my system|fictional antagonist|marvel cinematic universe", RegexOption.IGNORE_CASE).containsMatchIn(reply)
+                        val finalReply = if (BuildConfig.FLAVOR == "jarvis" && asksTeamStructure && falselyDeniesTeam) {
+                            "Sir, this project has four separate Android assistant apps: JARVIS (com.example.jarvis), ULTRON (com.example.ultron), MAYA (com.example.maya), and BIJLI (com.example.bijli). JARVIS coordinates the team; ULTRON handles cybersecurity, technical architecture, and risk; MAYA handles strategy, planning, and balanced analysis; BIJLI handles execution, implementation, and testing. The apps support Android intent-based command-and-reply routing. Team Council is coordinated by JARVIS, which generates the assistants' contributions sequentially and displays them in the written transcript."
+                        } else reply
+                        messages = messages + ("JARVIS" to finalReply)
+                        status = if (aiMode == "offline") "OFFLINE AI RESPONSE READY" else "AI RESPONSE READY"
+                        val replyTo = pendingIncomingReplyTo
+                        val messageId = pendingIncomingMessageId
+                        pendingIncomingReplyTo = null
+                        pendingIncomingMessageId = null
+                        if (!replyTo.isNullOrBlank()) {
+                            try { sendAssistantReply(replyTo, finalReply, messageId) } catch (_: Exception) {
+                                Toast.makeText(this@MainActivity, "Could not return the assistant reply to JARVIS.", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                        speak(finalReply, detectLanguageTag(command + " " + finalReply))
                     }.onFailure { error ->
-                        messages = messages + ("JARVIS" to ("Sorry, Sir. " + (error.message ?: "Connection failed.")))
-                        status = "CONNECTION ERROR"
+                        val failureReply = "Sorry, Sir. " + (error.message ?: "Connection failed.")
+                        messages = messages + ("JARVIS" to failureReply)
+                        status = "AI ERROR"
+                        val replyTo = pendingIncomingReplyTo
+                        val messageId = pendingIncomingMessageId
+                        pendingIncomingReplyTo = null
+                        pendingIncomingMessageId = null
+                        if (!replyTo.isNullOrBlank()) runCatching { sendAssistantReply(replyTo, failureReply, messageId) }
                         setOrbState(WakeWordService.STATE_IDLE)
                     }
+                }
+                if (BuildConfig.FLAVOR == "jarvis" && aiMode == "offline") {
+                    offlineQwen?.send(command) { result ->
+                        runOnUiThread { handleAiResult(result) }
+                    } ?: handleAiResult(Result.failure(IllegalStateException("Offline Qwen is unavailable.")))
+                } else {
+                    askJarvis(updatedMessages.takeLast(12), callback = handleAiResult)
                 }
             }
 
@@ -380,8 +780,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
 
             val incomingVoiceCommand = pendingExternalCommand
-            LaunchedEffect(incomingVoiceCommand) {
+            val incomingMessageId = pendingIncomingMessageId
+            LaunchedEffect(incomingVoiceCommand, incomingMessageId) {
                 if (!incomingVoiceCommand.isNullOrBlank()) {
+                    val replyTo = pendingIncomingReplyTo
+                    if (!replyTo.isNullOrBlank() && !incomingMessageId.isNullOrBlank() && BuildConfig.FLAVOR != "jarvis") {
+                        runCatching { sendAssistantAck(replyTo, incomingMessageId) }
+                    }
                     val deactivateThisApp = when (BuildConfig.FLAVOR) {
                         "ultron" -> incomingVoiceCommand.equals("deactivate ultron", ignoreCase = true)
                         "maya" -> incomingVoiceCommand.equals("deactivate maya", ignoreCase = true)
@@ -411,6 +816,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 Surface(Modifier.fillMaxSize(), color = screenBackground) {
                     Box(Modifier.fillMaxSize()) {
                     EnergyBackdrop(BuildConfig.FLAVOR)
+                    MatrixRain(BuildConfig.FLAVOR)
                     Column(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
@@ -420,6 +826,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         val assistantColor = when (BuildConfig.FLAVOR) { "ultron" -> Color(0xFFFF4545); "maya" -> Color(0xFFFF79B7); "bijli" -> Color(0xFFFFC857); else -> Cyan }
                         Text(assistantTitle, color = assistantColor, fontSize = 28.sp,
                             fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
+                        Image(painter = painterResource(R.drawable.ic_assistant_launcher),
+                            contentDescription = assistantTitle, modifier = Modifier.size(76.dp))
                         Text(when (BuildConfig.FLAVOR) { "ultron" -> "AUTONOMOUS COMMAND INTERFACE"; "maya" -> "MAYA PERSONAL ASSISTANT"; "bijli" -> "BIJLI PERSONAL ASSISTANT"; else -> "PERSONAL AI INTERFACE" }, color = Muted, fontSize = 10.sp,
                             letterSpacing = 3.sp)
                         Spacer(Modifier.height(24.dp))
@@ -435,6 +843,33 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             LanguageChip("मराठी", "mr-IN", language) { language = it }
                         }
                         Spacer(Modifier.height(18.dp))
+                        if (BuildConfig.FLAVOR == "jarvis") {
+                            Card(Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = Panel),
+                                shape = RoundedCornerShape(14.dp)) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text("AI CONNECTION MODE", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Spacer(Modifier.height(8.dp))
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedButton(
+                                            onClick = { aiMode = "online"; getSharedPreferences("jarvis_ai_settings", MODE_PRIVATE).edit().putString("ai_mode", "online").apply(); status = "ONLINE AI SELECTED" },
+                                            modifier = Modifier.weight(1f)
+                                        ) { Text(if (aiMode == "online") "✓ ONLINE AI" else "ONLINE AI") }
+                                        Button(
+                                            onClick = { if (offlineReady) { aiMode = "offline"; getSharedPreferences("jarvis_ai_settings", MODE_PRIVATE).edit().putString("ai_mode", "offline").apply(); status = "OFFLINE AI SELECTED" } else prepareOfflineQwen() },
+                                            enabled = !offlineLoading,
+                                            modifier = Modifier.weight(1f)
+                                        ) { Text(if (offlineReady && aiMode == "offline") "✓ OFFLINE AI" else if (offlineReady) "OFFLINE AI" else "SET UP QWEN") }
+                                    }
+                                    Text(offlineProgressText, color = Muted, fontSize = 11.sp)
+                                    if (offlineLoading) {
+                                        Spacer(Modifier.height(6.dp))
+                                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(12.dp))
+                        }
                         Card(Modifier.fillMaxWidth(),
                             colors = CardDefaults.cardColors(containerColor = Panel),
                             shape = RoundedCornerShape(16.dp)) {
@@ -444,6 +879,24 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                         fontWeight = FontWeight.Bold)
                                     Text(text, color = Color.White, fontSize = 14.sp,
                                         modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
+                                }
+                            }
+                        }
+                        if (councilTranscript.isNotEmpty()) {
+                            Spacer(Modifier.height(12.dp))
+                            Card(Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = Panel),
+                                shape = RoundedCornerShape(16.dp)) {
+                                Column(Modifier.padding(14.dp)) {
+                                    Text("TEAM COUNCIL — WRITTEN DISCUSSION", color = Cyan,
+                                        fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                    Spacer(Modifier.height(10.dp))
+                                    councilTranscript.forEach { (speaker, line) ->
+                                        Text(speaker, color = Cyan, fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold)
+                                        Text(line, color = Color.White, fontSize = 14.sp,
+                                            modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
+                                    }
                                 }
                             }
                         }
@@ -558,11 +1011,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun startSmartTeamDiscussion(topic: String, language: String) {
-        val languageName = when (language) {
-            "hi-IN" -> "Hindi"
-            "mr-IN" -> "Marathi"
-            else -> "English"
-        }
+        val languageName = "the same language as the user's original topic/request. Automatically distinguish Hindi from Marathi even when both use Devanagari; do not assume Hindi based on script alone"
         val prompt = """
             Create a short, useful team discussion about this topic: $topic
             Write exactly four separate lines, one per assistant, in this exact order:
@@ -610,7 +1059,21 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         return patterns.any { it.containsMatchIn(command) }
     }
 
+    private fun recordCouncilLedgerEvent(eventType: String, actor: String, payload: String) {
+        if (BuildConfig.FLAVOR != "jarvis") return
+        runCatching { contextLedger.append(eventType, actor, payload) }
+            .onFailure { error ->
+                Toast.makeText(
+                    this,
+                    "Context ledger not written: ${error.message ?: "hardware-backed Keystore unavailable"}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+    }
+
     private fun startIntelligentTeamCouncil(topic: String, language: String) {
+        councilTranscript = emptyList()
+        recordCouncilLedgerEvent("council.started", "JARVIS", topic.take(4000))
         val languageName = when (language) {
             "hi-IN" -> "Hindi"
             "mr-IN" -> "Marathi"
@@ -657,27 +1120,31 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             6 -> "Act as BIJLI in the final execution review. Turn the compromise into concrete ordered steps and define how the team can verify the result."
             else -> "Act as JARVIS, the team lead. Weigh the actual arguments from both rounds, explicitly resolve the main disagreement, and deliver the team's final consensus, key caveat, and one clear next step."
         }
-        val previous = if (transcript.isEmpty()) {
-            "No one has spoken yet."
-        } else {
-            transcript.joinToString("\n") { (name, line) -> "$name: $line" }
+        val previous = transcript.joinToString("\n") { (name, line) ->
+            "$name: ${line.take(320)}"
+        }.ifBlank { "No earlier turns. You are opening the discussion." }
+        val compactRole = when (index) {
+            0 -> "State the problem, a practical proposal, and one decision criterion."
+            1 -> "Challenge JARVIS's proposal with one concrete risk and safeguard."
+            2 -> "Answer ULTRON's risk and give one balanced alternative."
+            3 -> "Test MAYA's alternative for feasibility and give the execution approach."
+            4 -> "Review BIJLI's feasibility and resolve the main technical risk."
+            5 -> "Address ULTRON's concern and state a workable compromise."
+            6 -> "Give the compromise's key implementation steps and one success check."
+            else -> "Summarize the team's consensus, one caveat, and the next action."
         }
         val prompt = """
-            Write a clearly labeled, simulated role-based contribution for the $speaker persona in a collaborative four-assistant council.
-            These are distinct perspectives generated by the same AI service, not claims that separate real AI systems are independently thinking or communicating.
-            Stay in the assigned specialist role, address the previous speakers' actual points, and never deny the role-play merely because you are not a separate physical assistant.
-            Topic: $topic
-            Previous contributions, in speaking order:
+            You are $speaker, a distinct specialist in a four-assistant council.
+            Council topic: ${topic.take(220)}
+            Full discussion so far:
             $previous
-
-            Your task: $roleInstruction
-            Refer to earlier contributions specifically where relevant. Add new reasoning rather than repeating them.
-            Do not claim that any device action has been performed. This is advice and planning only.
-            Reply with only your own dialogue, without a speaker label, title, bullets, markdown, or quotation marks.
-            Use one or two concise, useful sentences in $languageName.
+            Your role: $roleInstruction
+            Your specific task this turn: $compactRole
+            Respond to the actual points made by the other assistants. Add new reasoning; do not repeat their statements.
+            Reply in $languageName in one or two concise sentences. No speaker label or markdown.
         """.trimIndent()
 
-        askJarvis(listOf("YOU" to prompt)) { result ->
+        askJarvis(listOf("YOU" to prompt), speaker.lowercase(Locale.ROOT), maxTokens = 48) { result ->
             result.onSuccess { rawReply ->
                 val line = rawReply.trim()
                     .removePrefix("$speaker:")
@@ -691,13 +1158,24 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     .put("package", packageFor.getValue(speaker))
                     .put("line", line))
                 val updatedTranscript = transcript + (speaker to line)
+                recordCouncilLedgerEvent(
+                    if (index == speakers.lastIndex) "council.decision" else "council.turn",
+                    speaker,
+                    "Topic: ${topic.take(220)}\nTurn ${index + 1}: ${line.take(3500)}"
+                )
+                runOnUiThread { councilTranscript = updatedTranscript }
                 if (index == speakers.lastIndex) {
+                    recordCouncilLedgerEvent(
+                        "council.completed",
+                        "JARVIS",
+                        "Council completed with ${updatedTranscript.size} recorded turns. Topic: ${topic.take(220)}"
+                    )
                     speakTeamTurn(script.toString(), 0)
                 } else {
                     requestCouncilTurn(topic, languageName, index + 1, updatedTranscript, script)
                 }
-            }.onFailure {
-                Toast.makeText(this, "The council paused while waiting for $speaker. Check the internet connection and try again.", Toast.LENGTH_LONG).show()
+            }.onFailure { error ->
+                Toast.makeText(this, "टीम काउंसिल $speaker पर रुकी: ${error.message ?: "API त्रुटि"}", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -782,7 +1260,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             val turn = turns.getJSONObject(index)
             val line = turn.getString("line")
             setOrbState(WakeWordService.STATE_SPEAKING)
-            val selectedLanguage = if (line.any { it in '\u0900'..'\u097F' }) "hi-IN" else "en-IN"
+            val selectedLanguage = detectLanguageTag(line)
             val languageResult = tts?.setLanguage(Locale.forLanguageTag(selectedLanguage))
             if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
                 languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
@@ -879,13 +1357,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             "bijli" to "com.example.bijli"
         )
         val prefs = getSharedPreferences("jarvis_master_control", MODE_PRIVATE)
-
         val activateAll = Regex("^(?:activate|start|wake|launch|open)\\s+(?:all|all assistants|everyone)$", RegexOption.IGNORE_CASE).matches(lower)
         if (activateAll) {
             val results = mutableListOf<String>()
             assistants.forEach { (name, packageName) ->
-                try {
-                    sendAssistantCommand(packageName, name, "__ACTIVATE__")
+                try {                    sendAssistantCommand(packageName, name, "__ACTIVATE__")
                     prefs.edit().putBoolean(name, true).apply()
                     results.add(name.uppercase(Locale.ROOT))
                 } catch (_: Exception) { }
@@ -934,7 +1410,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
         }
 
-        val activation = Regex("^(?:activate|start|wake|launch|open|call)\\s+(ultron|maya|bijli)$", RegexOption.IGNORE_CASE)
+        val activation = Regex("^(?:activate|start|wake|launch|open|call)\\s+(ultron|maya|bijli)(?:\\s+only)?$", RegexOption.IGNORE_CASE)
             .find(lower)?.groupValues?.get(1)
         if (activation != null) {
             return try {
@@ -958,27 +1434,38 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
         }
 
+        val directMessage = Regex("\\bsend\\s+(?:a\\s+)?(?:(?:private|direct)\\s+)?message\\s+to\\s+(ultron|maya|bijli)(?:\\s+only)?\\b(.*)$", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+            .find(normalized)
         val delegated = Regex("^(?:tell|ask|command)\\s+(ultron|maya|bijli)\\s+(?:to\\s+)?(.+)$", RegexOption.IGNORE_CASE)
             .find(normalized)
             ?: Regex("^(ultron|maya|bijli)[, ]+(.+)$", RegexOption.IGNORE_CASE).find(normalized)
-            ?: return null
-        val target = delegated.groupValues[1].lowercase(Locale.ROOT)
-        val forwarded = delegated.groupValues[2].trim()
+            ?: Regex("^send\\s+(?:a\\s+)?(?:test\\s+)?message\\s+to\\s+(ultron|maya|bijli)(?:\\s+using\\s+inter-app\\s+communication)?(?:\\s+(?:saying|that\\s+says)\\s+(.+))?[.!]?$", RegexOption.IGNORE_CASE).find(normalized)
+        val target = (directMessage?.groupValues?.get(1) ?: delegated?.groupValues?.get(1))
+            ?.lowercase(Locale.ROOT) ?: return null
+        val rawForwarded = if (directMessage != null) {
+            val body = directMessage.groupValues[2]
+            Regex("(?is)\\bask\\s*:\\s*(.*)$").find(body)?.groupValues?.get(1) ?: body
+        } else delegated?.groupValues?.get(2).orEmpty()
+        val stopAt = Regex("(?i)\\b(?:reply directly|do not ask|show the actual|report back)\\b").find(rawForwarded)?.range?.first ?: rawForwarded.length
+        val forwarded = rawForwarded.substring(0, stopAt).trim().trim('.', ':', ' ', '\n', '\r').ifBlank {
+            "JARVIS connection test: reply with your assistant name and confirm you received this message."
+        }
         if (forwarded.isBlank()) return null
         // Do not treat a missing local preference flag as proof that the assistant
         // is inactive: the user may have opened that assistant directly. Attempt
         // the explicit inter-app launch and command delivery instead.
         return try {
-            sendAssistantCommand(assistants.getValue(target), target, forwarded)
+            val messageId = sendAssistantCommand(assistants.getValue(target), target, forwarded, "com.example.jarvis")
             prefs.edit().putBoolean(target, true).apply()
-            "Connected to $target and sent the command: $forwarded."
+            "Sent your request to $target. Delivery acknowledgement and its actual AI reply will be returned to JARVIS. Message ID: ${messageId.take(8)}."
         } catch (_: Exception) {
             prefs.edit().putBoolean(target, false).apply()
             "I could not reach $target. Please open its app once and try again, Sir."
         }
     }
 
-    private fun sendAssistantCommand(packageName: String, assistant: String, command: String) {
+    private fun sendAssistantCommand(packageName: String, assistant: String, command: String, replyToPackage: String? = null): String {
+        val messageId = java.util.UUID.randomUUID().toString()
         // Launch the known exported activity explicitly. This avoids package-visibility
         // lookup failures on Android while keeping each flavor's application ID distinct.
         val launch = Intent(Intent.ACTION_MAIN).apply {
@@ -987,12 +1474,45 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
         if (command != "__ACTIVATE__") launch.putExtra(EXTRA_VOICE_COMMAND, command)
+        if (!replyToPackage.isNullOrBlank()) launch.putExtra(EXTRA_REPLY_TO_PACKAGE, replyToPackage)
+        launch.putExtra(EXTRA_MESSAGE_ID, messageId)
+        launch.putExtra(EXTRA_SENDER_ID, BuildConfig.APPLICATION_ID)
+        startActivity(launch)
+        return messageId
+    }
+
+    private fun sendAssistantAck(packageName: String, messageId: String) {
+        val launch = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+            component = ComponentName(packageName, "com.example.jarvis.MainActivity")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra(EXTRA_VOICE_COMMAND, "__INTERAPP_ACK__:$messageId")
+            putExtra(EXTRA_MESSAGE_ID, messageId)
+            putExtra(EXTRA_SENDER_ID, BuildConfig.APPLICATION_ID)
+        }
         startActivity(launch)
     }
+
+    private fun sendAssistantReply(packageName: String, reply: String, messageId: String?) {
+        val launch = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+            component = ComponentName(packageName, "com.example.jarvis.MainActivity")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra(EXTRA_VOICE_COMMAND, "__INTERAPP_REPLY__:$reply")
+            if (!messageId.isNullOrBlank()) putExtra(EXTRA_MESSAGE_ID, messageId)
+            putExtra(EXTRA_SENDER_ID, BuildConfig.APPLICATION_ID)
+        }
+        startActivity(launch)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         pendingExternalCommand = intent.getStringExtra(EXTRA_VOICE_COMMAND)
+        pendingIncomingReplyTo = intent.getStringExtra(EXTRA_REPLY_TO_PACKAGE)
+        pendingIncomingMessageId = intent.getStringExtra(EXTRA_MESSAGE_ID)
+        pendingExternalMessageId = intent.getStringExtra(EXTRA_MESSAGE_ID)
+        pendingExternalSender = intent.getStringExtra(EXTRA_SENDER_ID)
         val incomingTeamScript = intent.getStringExtra(EXTRA_TEAM_SCRIPT)
         if (!incomingTeamScript.isNullOrBlank()) {
             teamLanguageTag = languageTag
@@ -1344,7 +1864,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }.start()
     }
 
-    private fun askJarvis(conversation: List<Pair<String, String>>, callback: (Result<String>) -> Unit) {
+    private fun askJarvis(conversation: List<Pair<String, String>>, assistant: String = BuildConfig.FLAVOR, maxTokens: Int? = null, callback: (Result<String>) -> Unit) {
         Thread {
             var connection: HttpURLConnection? = null
             try {
@@ -1361,7 +1881,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     val role = if (item.first == "YOU") "user" else "assistant"
                     history.put(JSONObject().put("role", role).put("content", item.second))
                 }
-                val body = JSONObject().put("messages", history).toString()
+                val requestBody = JSONObject().put("messages", history).put("assistant", assistant)
+                if (maxTokens != null) requestBody.put("max_tokens", maxTokens.coerceIn(24, 64))
+                val body = requestBody.toString()
                 conn.outputStream.use { output -> output.write(body.toByteArray(Charsets.UTF_8)) }
                 val code = conn.responseCode
                 val stream = if (code in 200..299) conn.inputStream else conn.errorStream
@@ -1531,6 +2053,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             track.release()
         }
         startupAudioTrack = null
+        offlineQwen?.close()
+        offlineQwen = null
         super.onDestroy()
     }
 }
@@ -1542,16 +2066,62 @@ private fun LanguageChip(label: String, tag: String, selected: String, onSelect:
 }
 
 @Composable
+private fun MatrixRain(flavor: String) {
+    val matrixColor = when (flavor) {
+        "ultron" -> android.graphics.Color.rgb(255, 65, 75)
+        "maya" -> android.graphics.Color.rgb(255, 126, 174)
+        "bijli" -> android.graphics.Color.rgb(255, 200, 87)
+        else -> android.graphics.Color.rgb(69, 215, 255)
+    }
+    val transition = rememberInfiniteTransition(label = "matrix-rain")
+    val progress by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), repeatMode = RepeatMode.Restart),
+        label = "matrix-fall"
+    )
+    Canvas(Modifier.fillMaxSize()) {
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = matrixColor
+            textSize = 11.dp.toPx()
+            typeface = android.graphics.Typeface.MONOSPACE
+            alpha = 76
+        }
+        val native = drawContext.canvas.nativeCanvas
+        val columnCount = 15
+        val travelRange = size.height + 280f
+        for (column in 0 until columnCount) {
+            val x = size.width * (column + 0.5f) / columnCount
+            val offset = (progress * travelRange + column * 71f) % travelRange
+            for (row in 0 until 12) {
+                val y = offset - row * 23f
+                if (y in 0f..size.height) {
+                    val token = when ((column + row) % 4) {
+                        0 -> "010101"
+                        1 -> "101100"
+                        2 -> "AI_" + column
+                        else -> "0x" + row + "F"
+                    }
+                    paint.alpha = (76 - row * 4).coerceAtLeast(24)
+                    native.drawText(token, x, y, paint)
+                }
+            }
+        }
+    }
+}
+@Composable
 private fun EnergyBackdrop(flavor: String) {
     val core = when (flavor) {
         "maya" -> Color(0xFFFF4B18)
-        "bijli" -> Color(0xFF24CFFF)
-        else -> Color(0xFF173B62)
+        "bijli" -> Color(0xFFFFC857)
+        "ultron" -> Color(0xFFFF334D)
+        else -> Color(0xFF35C8FF)
     }
     val outer = when (flavor) {
         "maya" -> Color(0xFF7D1608)
-        "bijli" -> Color(0xFF3126A5)
-        else -> Color(0xFF10243B)
+        "bijli" -> Color(0xFF542A9B)
+        "ultron" -> Color(0xFF5B0B20)
+        else -> Color(0xFF103B70)
     }
     val pulse = rememberInfiniteTransition()
     val expansion by pulse.animateFloat(
@@ -1585,32 +2155,132 @@ private fun EnergyBackdrop(flavor: String) {
 @Composable
 private fun Reactor(flavor: String) {
     val core = when (flavor) {
-        "maya" -> Color(0xFFFF7138)
-        "bijli" -> Color(0xFF58DFFF)
-        "ultron" -> Color(0xFFFF4545)
-        else -> Cyan
+        "maya" -> Color(0xFFFF642D)
+        "bijli" -> Color(0xFFFFC857)
+        "ultron" -> Color(0xFFFF334D)
+        else -> Color(0xFF45D7FF)
     }
-    val symbol = when (flavor) { "maya" -> "अ"; "bijli" -> "⚡"; "ultron" -> "U"; else -> "J" }
-    val label = when (flavor) { "maya" -> "AGNI CORE"; "bijli" -> "LIGHTNING CORE"; else -> "CORE" }
-    Box(Modifier.size(230.dp), contentAlignment = Alignment.Center) {
+    val secondary = when (flavor) {
+        "maya" -> Color(0xFFFFB347)
+        "bijli" -> Color(0xFF9B72FF)
+        "ultron" -> Color(0xFFFF8793)
+        else -> Color(0xFF9CEBFF)
+    }
+    val symbol = when (flavor) { "maya" -> "अ"; "bijli" -> "ϟ"; "ultron" -> "U"; else -> "J" }
+    val label = when (flavor) {
+        "maya" -> "AGNI • FIRE CORE"
+        "bijli" -> "VAJRA • VOLT CORE"
+        "ultron" -> "FLASH • SPEED CORE"
+        else -> "THUNDER • POWER CORE"
+    }
+    val scan = rememberInfiniteTransition(label = "radar-hud")
+    val rotation by scan.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(if (flavor == "ultron") 1700 else 3200, easing = LinearEasing), RepeatMode.Restart),
+        label = "radar-sweep"
+    )
+    val pulse by scan.animateFloat(
+        initialValue = 0.82f,
+        targetValue = 1.04f,
+        animationSpec = infiniteRepeatable(tween(1100), RepeatMode.Reverse),
+        label = "radar-pulse"
+    )
+    Box(Modifier.size(292.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val c = center
-            listOf(104f, 88f, 70f, 50f).forEachIndexed { i, radius ->
-                drawCircle(core.copy(alpha = 0.24f + i * 0.12f), radius, c,
-                    style = Stroke(if (i == 1) 3.dp.toPx() else 1.5.dp.toPx()))
+            val radius = size.minDimension * 0.43f
+            val stroke = 1.2.dp.toPx()
+            for (ring in 1..4) {
+                drawCircle(
+                    if (ring % 2 == 0) secondary.copy(alpha = 0.30f) else core.copy(alpha = 0.42f),
+                    radius * ring / 4f,
+                    c,
+                    style = Stroke(if (ring == 4) 2.4.dp.toPx() else stroke)
+                )
             }
-            drawArc(core, -35f, 95f, false,
-                topLeft = Offset(c.x - 104f, c.y - 104f),
-                size = androidx.compose.ui.geometry.Size(208f, 208f),
-                style = Stroke(4.dp.toPx(), cap = StrokeCap.Round))
-            drawCircle(core.copy(alpha = 0.22f), 39f, c)
-            drawCircle(core, 7f, c)
+            drawCircle(core.copy(alpha = 0.10f), radius * 0.98f * pulse, c)
+            for (tick in 0 until 60) {
+                val angle = Math.toRadians(tick * 6.0)
+                val inner = radius * if (tick % 5 == 0) 0.88f else 0.93f
+                val outer = radius * 0.99f
+                drawLine(
+                    secondary.copy(alpha = if (tick % 5 == 0) 0.72f else 0.28f),
+                    Offset(c.x + kotlin.math.cos(angle).toFloat() * inner, c.y + kotlin.math.sin(angle).toFloat() * inner),
+                    Offset(c.x + kotlin.math.cos(angle).toFloat() * outer, c.y + kotlin.math.sin(angle).toFloat() * outer),
+                    strokeWidth = if (tick % 5 == 0) 1.6.dp.toPx() else 0.7.dp.toPx()
+                )
+            }
+            drawLine(core.copy(alpha = 0.18f), Offset(c.x - radius, c.y), Offset(c.x + radius, c.y), strokeWidth = stroke)
+            drawLine(core.copy(alpha = 0.18f), Offset(c.x, c.y - radius), Offset(c.x, c.y + radius), strokeWidth = stroke)
+            drawArc(
+                core.copy(alpha = 0.16f), rotation - 28f, 56f, true,
+                topLeft = Offset(c.x - radius, c.y - radius),
+                size = androidx.compose.ui.geometry.Size(radius * 2f, radius * 2f)
+            )
+            val sweepAngle = Math.toRadians(rotation.toDouble())
+            drawLine(
+                core.copy(alpha = 0.95f), c,
+                Offset(c.x + kotlin.math.cos(sweepAngle).toFloat() * radius, c.y + kotlin.math.sin(sweepAngle).toFloat() * radius),
+                strokeWidth = 2.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+            drawCircle(secondary.copy(alpha = 0.18f), radius * 0.31f, c)
+            drawCircle(core.copy(alpha = 0.78f), radius * 0.16f, c, style = Stroke(2.dp.toPx()))
+            if (flavor == "maya") {
+                for (i in 0..7) {
+                    val angle = Math.toRadians(i * 45.0 + rotation * 0.18)
+                    drawLine(
+                        secondary.copy(alpha = 0.55f),
+                        Offset(c.x + kotlin.math.cos(angle).toFloat() * radius * 0.22f, c.y + kotlin.math.sin(angle).toFloat() * radius * 0.22f),
+                        Offset(c.x + kotlin.math.cos(angle).toFloat() * radius * 0.34f, c.y + kotlin.math.sin(angle).toFloat() * radius * 0.34f),
+                        strokeWidth = 2.dp.toPx()
+                    )
+                }
+            } else if (flavor == "ultron") {
+                for (i in 0..5) {
+                    val y = c.y - radius * 0.6f + i * radius * 0.24f
+                    drawLine(secondary.copy(alpha = 0.42f), Offset(c.x - radius * 0.55f, y), Offset(c.x + radius * 0.55f, y), strokeWidth = 1.dp.toPx())
+                }
+            } else if (flavor == "bijli") {
+                for (i in 0..5) {
+                    val angle = Math.toRadians(i * 60.0 + rotation)
+                    val p1 = Offset(c.x + kotlin.math.cos(angle).toFloat() * radius * 0.48f, c.y + kotlin.math.sin(angle).toFloat() * radius * 0.48f)
+                    val p2 = Offset(c.x + kotlin.math.cos(angle + 0.22).toFloat() * radius * 0.63f, c.y + kotlin.math.sin(angle + 0.22).toFloat() * radius * 0.63f)
+                    val p3 = Offset(c.x + kotlin.math.cos(angle + 0.08).toFloat() * radius * 0.78f, c.y + kotlin.math.sin(angle + 0.08).toFloat() * radius * 0.78f)
+                    drawLine(secondary.copy(alpha = 0.8f), p1, p2, strokeWidth = 2.dp.toPx())
+                    drawLine(secondary.copy(alpha = 0.8f), p2, p3, strokeWidth = 2.dp.toPx())
+                }
+            }
+            drawCircle(core, 3.dp.toPx(), c)
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(symbol, color = Color.White, fontSize = 54.sp, fontWeight = FontWeight.Light)
-            Text(label, color = core, fontSize = 9.sp, letterSpacing = 2.sp)
+            Text(symbol, color = Color.White, fontSize = 46.sp, fontWeight = FontWeight.Light)
+            Text(label, color = core, fontSize = 8.sp, letterSpacing = 1.3.sp)
+            Spacer(Modifier.height(8.dp))
+            Text("RADAR " + rotation.toInt().toString().padStart(3, '0') + "°", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("SIGNAL 98.7%  •  SCANNING", color = secondary, fontSize = 8.sp, letterSpacing = 0.8.sp)
         }
     }
+}
+
+
+private fun detectLanguageTag(text: String): String {
+    val lower = text.lowercase(Locale.ROOT)
+    val hasDevanagari = text.any { it in '\u0900'..'\u097F' }
+    if (!hasDevanagari) return "en-IN"
+
+    // Prefer distinctive Marathi vocabulary and inflections over script-only detection.
+    val marathiMarkers = listOf(
+        "आहे", "आहेत", "नाही", "नाहीये", "मला", "तुम्हाला", "तुम्ही",
+        "माझे", "माझा", "माझी", "तुमचा", "तुमची", "तुमचे", "काय",
+        "कसा", "कशी", "कसे", "कसं", "उद्याच्या", "आजचा", "आजची",
+        "कामाचे", "नियोजन", "करून", "सांगा", "पाहिजे", "होईल",
+        "आहोत", "झाले", "झालं", "करतो", "करते", "करायचे", "करायचं",
+        "आणि", "म्हणजे", "म्हणून", "साठी", "बद्दल", "कृपया"
+    )
+    val marathiHits = marathiMarkers.count { lower.contains(it) }
+    return if (marathiHits > 0) "mr-IN" else "hi-IN"
 }
 
 private fun extractVisualDesignPrompt(command: String): String? {
