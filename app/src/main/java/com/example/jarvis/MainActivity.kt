@@ -1361,7 +1361,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     val role = if (item.first == "YOU") "user" else "assistant"
                     history.put(JSONObject().put("role", role).put("content", item.second))
                 }
-                val body = JSONObject().put("messages", history).toString()
+                val body = JSONObject().put("assistant", BuildConfig.FLAVOR).put("messages", history).toString()
                 conn.outputStream.use { output -> output.write(body.toByteArray(Charsets.UTF_8)) }
                 val code = conn.responseCode
                 val stream = if (code in 200..299) conn.inputStream else conn.errorStream
