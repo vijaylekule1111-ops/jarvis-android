@@ -2292,7 +2292,7 @@ private fun LinkedAssistantText(text: String, modifier: Modifier = Modifier) {
     val linkedText = remember(text) {
         buildAnnotatedString {
             var cursor = 0
-            val urlPattern = Regex("https?://[^\\\\s<>]+")
+            val urlPattern = Regex("https?://[^\\s<>]+")
             urlPattern.findAll(text).forEach { match ->
                 val rawUrl = match.value
                 val cleanUrl = rawUrl.trimEnd('.', ',', ';', ':', ')', ']', '}')
