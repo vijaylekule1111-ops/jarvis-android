@@ -712,7 +712,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
                 if (BuildConfig.FLAVOR == "jarvis" && !skipAutoRouteOnce) {
                     // AI selects the best path: JARVIS, one real specialist APK, or all three.
-                    messages = messages + ("YOU" to command) + ("JARVIS" to "Checking which response path will give you the best answer...")
+                    messages = messages + ("JARVIS" to "Checking which response path will give you the best answer...")
                     input = ""
                     isLoading = true
                     status = "AI ROUTER • ANALYSING REQUEST"
@@ -756,6 +756,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     else -> Triple("BIJLI", "com.example.bijli", "bijli")
                                 }
                                 val (name, packageName, assistantId) = target
+                                messages = messages + ("YOU" to command)
                                 val specialistPrompt = """
                                     You are $name, answering from your own installed Android assistant app.
                                     JARVIS selected you as the best specialist for this request.
