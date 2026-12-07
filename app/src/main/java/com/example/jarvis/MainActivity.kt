@@ -2323,14 +2323,20 @@ private fun VisualReportText(text: String, modifier: Modifier = Modifier) {
 @Composable
 private fun LinkedAssistantText(text: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val linkedText = remember(text) {
+    val displayText = remember(text) {
+        text.lines().joinToString("\n") { line ->
+            val trimmed = line.trimStart()
+            if (trimmed.startsWith("#")) trimmed.dropWhile { it == '#' }.trimStart() else line
+        }.replace("**", "").replace("__", "")
+    }
+    val linkedText = remember(displayText) {
         buildAnnotatedString {
             var cursor = 0
             val urlPattern = Regex("https?://[^\\s<>]+")
-            urlPattern.findAll(text).forEach { match ->
+            urlPattern.findAll(displayText).forEach { match ->
                 val rawUrl = match.value
                 val cleanUrl = rawUrl.trimEnd('.', ',', ';', ':', ')', ']', '}')
-                append(text.substring(cursor, match.range.first))
+                append(displayText.substring(cursor, match.range.first))
                 if (cleanUrl.isNotEmpty()) {
                     pushStringAnnotation(tag = "URL", annotation = cleanUrl)
                     withStyle(SpanStyle(color = Color(0xFF72DFFF), textDecoration = TextDecoration.Underline)) {
@@ -2343,7 +2349,7 @@ private fun LinkedAssistantText(text: String, modifier: Modifier = Modifier) {
                 }
                 cursor = match.range.last + 1
             }
-            append(text.substring(cursor))
+            append(displayText.substring(cursor))
         }
     }
     ClickableText(
