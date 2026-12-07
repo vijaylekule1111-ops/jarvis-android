@@ -756,12 +756,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Choose exactly ONE route:
                         DIRECT, ULTRON, MAYA, BIJLI, or TEAM.
 
-                        DIRECT: ordinary factual questions, explanations, translations, summaries, simple advice, and conversation.
-                        ULTRON: cybersecurity, software engineering, Android debugging, technical architecture, device/network troubleshooting, and technical risk analysis.
-                        MAYA: planning, research synthesis, comparisons, education, writing strategy, organization, and balanced decision analysis.
-                        BIJLI: practical execution, step-by-step operations, app/device actions, implementation checklists, and testing.
-                        TEAM: genuinely complex, multi-disciplinary design/build/research/strategy tasks where independent specialist contributions materially improve the answer. Do not choose TEAM merely because the user mentions the team.
-                        Safety-critical or urgent requests: DIRECT, so JARVIS can respond immediately.
+                        DIRECT: default route for everyday conversation, general knowledge, Wikipedia-style explanations, definitions, history, science, geography, current affairs, politics, elections, latest news, translations, summaries, and ordinary advice. JARVIS handles these directly and may use live web research; do NOT send these to a specialist just because they contain "how", "what", "latest", or a question mark.
+                        ULTRON: only when the user needs hands-on technical analysis such as cybersecurity, software engineering, Android debugging, technical architecture, device/network troubleshooting, or technical risk analysis.
+                        MAYA: only when the user explicitly needs substantial planning, multi-source research synthesis, strategic comparisons, writing strategy, or balanced decision analysis beyond an ordinary answer.
+                        BIJLI: only when the user asks for a practical operation, implementation, device/app action, execution checklist, or test procedure that BIJLI can actually perform or guide.
+                        TEAM: reserve for genuinely complex, multi-disciplinary design/build/research/strategy tasks where independent specialist contributions materially improve the answer. Never choose TEAM for casual questions or ordinary current-affairs lookups.
+                        If uncertain, choose DIRECT. Safety-critical or urgent requests: DIRECT, so JARVIS can respond immediately.
                         Return only one route word, with no explanation or punctuation.
 
                         USER REQUEST:
