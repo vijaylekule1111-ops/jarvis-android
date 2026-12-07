@@ -224,7 +224,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     messages = messages + ("YOU" to command) + ("JARVIS" to "टीम चर्चा शुरू कर रहा हूँ। सभी assistant एक-एक करके अपनी राय देंगे।")
                     input = ""
                     status = "INTELLIGENT TEAM COUNCIL"
-                    startIntelligentTeamCouncil(councilTopic, councilLanguage)
+                    startIntelligentTeamCouncil(councilTopic, councilLanguage) { transcript -> messages = messages + transcript }
                     return
                 }
                 val debateTopic = Regex("^(?:team debate|debate with team|team debate about)\\s+(.+)$", RegexOption.IGNORE_CASE)
@@ -259,7 +259,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     messages = messages + ("YOU" to command) + ("JARVIS" to "यह काम टीम के लिए उपयुक्त है। मैं इसे ULTRON, MAYA और BIJLI के साथ बाँटकर चर्चा शुरू कर रहा हूँ।")
                     input = ""
                     status = "AUTO TEAM COORDINATION"
-                    startIntelligentTeamCouncil(command, councilLanguage)
+                    startIntelligentTeamCouncil(command, councilLanguage) { transcript -> messages = messages + transcript }
                     return
                 }
 
@@ -605,7 +605,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private fun shouldAutoRouteToTeam(command: String): Boolean =
         AssistantCoordinator.selectParticipants(command).isNotEmpty()
 
-    private fun startIntelligentTeamCouncil(topic: String, language: String) {
+    private fun startIntelligentTeamCouncil(topic: String, language: String, onTranscriptReady: (List<Pair<String, String>>) -> Unit) {
         val languageName = when (language) {
             "hi-IN" -> "Hindi"
             "mr-IN" -> "Marathi"
@@ -618,7 +618,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             languageName = languageName,
             index = 0,
             transcript = emptyList(),
-            script = JSONArray()
+            script = JSONArray(),
+            onTranscriptReady = onTranscriptReady
         )
     }
 
@@ -627,7 +628,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         languageName: String,
         index: Int,
         transcript: List<Pair<String, String>>,
-        script: JSONArray
+        script: JSONArray,
+        onTranscriptReady: (List<Pair<String, String>>) -> Unit
     ) {
         val speakers = listOf("JARVIS") + AssistantCoordinator.selectParticipants(topic) + listOf("JARVIS")
         val packageFor = mapOf(
@@ -637,6 +639,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             "BIJLI" to "com.example.bijli"
         )
         if (index !in speakers.indices) {
+            onTranscriptReady(transcript)
             speakTeamTurn(script.toString(), 0)
             return
         }
@@ -684,9 +687,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     .put("line", line))
                 val updatedTranscript = transcript + (speaker to line)
                 if (index == speakers.lastIndex) {
+                    onTranscriptReady(updatedTranscript)
                     speakTeamTurn(script.toString(), 0)
                 } else {
-                    requestCouncilTurn(topic, languageName, index + 1, updatedTranscript, script)
+                    requestCouncilTurn(topic, languageName, index + 1, updatedTranscript, script, onTranscriptReady)
                 }
             }.onFailure {
                 Toast.makeText(this, "The council paused while waiting for $speaker. Check the internet connection and try again.", Toast.LENGTH_LONG).show()
