@@ -36,17 +36,12 @@ android {
         versionCode = 1
         versionName = "0.1.0"
     }
-    signingConfigs {
-        create("stable") {
-            storeFile = file(System.getenv("ANDROID_KEYSTORE_PATH") ?: error("ANDROID_KEYSTORE_PATH is required"))
-            storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: error("ANDROID_KEYSTORE_PASSWORD is required")
-            keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: error("ANDROID_KEY_ALIAS is required")
-            keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: error("ANDROID_KEY_PASSWORD is required")
-        }
-    }
+    // Build #184 debug APKs use Android's standard debug keystore so CI can
+    // produce installable test artifacts without requiring release signing secrets.
+    // These APKs will not update installs signed with the stable key.
     buildTypes {
         getByName("debug") {
-            signingConfig = signingConfigs.getByName("stable")
+            // Keep the Android Gradle Plugin's default debug signing configuration.
         }
     }
     buildFeatures { compose = true; buildConfig = true }
