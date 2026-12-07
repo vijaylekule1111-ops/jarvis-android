@@ -593,21 +593,21 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     Answer the user's question independently and directly. Give useful, accurate, practical advice.
                                     Do not pretend to be another assistant. Do not return a delivery acknowledgement.
                                     User's complete request:
-                                    \${command.take(3500)}
+                                    ${command.take(3500)}
                                 """.trimIndent()
                                 try {
                                     val id = sendAssistantCommand(packageName, assistantId, specialistPrompt, "com.example.jarvis")
                                     pendingTeamQuestionIds[id] = name
-                                    messages = messages + ("JARVIS" to "$name question sent (\${id.take(8)}). Waiting for its actual answer.")
+                                    messages = messages + ("JARVIS" to "$name question sent (${id.take(8)}). Waiting for its actual answer.")
                                 } catch (error: Exception) {
-                                    messages = messages + ("JARVIS" to "$name could not be contacted: \${error.message ?: "launch failed"}.")
+                                    messages = messages + ("JARVIS" to "$name could not be contacted: ${error.message ?: "launch failed"}.")
                                 }
                                 if (index == targets.lastIndex) {
                                     status = "TEAM QUESTION • WAITING FOR 3 ANSWERS"
                                     handler.postDelayed({
                                         if (!isFinishing && pendingTeamQuestionIds.isNotEmpty()) {
                                             val missing = pendingTeamQuestionIds.values.toList()
-                                            messages = messages + ("JARVIS" to "Team question timed out. No answer received from: \${missing.joinToString(", ")}. Received $teamQuestionReceived/3 actual answers.")
+                                            messages = messages + ("JARVIS" to "Team question timed out. No answer received from: ${missing.joinToString(", ")}. Received $teamQuestionReceived/3 actual answers.")
                                             status = "TEAM QUESTION • PARTIAL TIMEOUT"
                                         }
                                     }, 60000L)
