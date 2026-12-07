@@ -103,8 +103,10 @@ export default async function handler(req, res) {
   const requestedMaxTokens = Number(req.body?.max_tokens);
   // Allow complete, useful answers while keeping router calls intentionally short.
   const maxTokens = Number.isInteger(requestedMaxTokens)
-    ? Math.max(24, Math.min(768, requestedMaxTokens))
-    : 384;
+    ? (requestedMaxTokens <= 100
+        ? Math.max(24, requestedMaxTokens)
+        : Math.max(1200, Math.min(2048, requestedMaxTokens)))
+    : 1200;
 
   const languagePolicy = [
     "LANGUAGE REQUIREMENT: Identify the language of the latest user message and answer in that same language.",
@@ -227,10 +229,10 @@ export default async function handler(req, res) {
       safeMessages.push({
         role: "system",
         content: [
-          "RELEVANT IMAGE RESULTS: Include one or two images only when they genuinely help explain the subject. Never use unrelated images.",
-          "Embed an image on its own line using exactly: [[VISUAL_IMAGE]]IMAGE_URL||SHORT_CAPTION||SOURCE_NAME||SOURCE_URL[[/VISUAL_IMAGE]]",
-          "Copy both URLs and the source name exactly from these results. Never invent image URLs or attribution. If none is suitable, omit the marker.",
-          "REPORT STYLE: Use a clear title, explanatory paragraphs, meaningful section headings, and a concise takeaway. Use lists only when useful.",
+          "RELEVANT IMAGE RESULTS: The Android app can display image cards. For an educational explanation, factual report, named subject, place, technology, or process, you MUST include at least one genuinely relevant image from these results when a suitable result is supplied. Do not tell the user that you are text-only or cannot display images; the app renders the image marker below.",
+          "Embed each selected image on its own line using exactly: [[VISUAL_IMAGE]]IMAGE_URL||SHORT_CAPTION||SOURCE_NAME||SOURCE_URL[[/VISUAL_IMAGE]]",
+          "Copy both URLs and the source name exactly from these results. Never invent image URLs or attribution. Omit unrelated images.",
+          "REPORT STYLE: For requests for explanations or detailed reports, write a substantial, readable report with a clear title, an executive overview, connected explanatory paragraphs, meaningful section headings, practical examples, and a concise takeaway. Use bullets only for short lists. Do not emit raw Markdown ** markers. Do not claim the app cannot display images or create visual reports.",
           topicImages.map((item, index) => "[" + (index + 1) + "] " + JSON.stringify(item)).join("\n\n")
         ].join("\n\n")
       });
@@ -315,9 +317,20 @@ export default async function handler(req, res) {
       /BIJLI/i.test(latestUserMessage);
     const falselyDeniesTeam =
       /single[ ,-]+unified|only one assistant|do not (?:have|operate)|not part of my system|fictional antagonist|marvel cinematic universe/i.test(answer);
-    const finalAnswer = assistant === "jarvis" && asksTeamStructure && falselyDeniesTeam
+    let finalAnswer = assistant === "jarvis" && asksTeamStructure && falselyDeniesTeam
       ? "Sir, this project has four separate Android assistant apps: JARVIS (com.example.jarvis), ULTRON (com.example.ultron), MAYA (com.example.maya), and BIJLI (com.example.bijli). JARVIS coordinates the team; ULTRON handles cybersecurity, technical architecture, and risk; MAYA handles strategy, planning, and balanced analysis; BIJLI handles execution, implementation, and testing. The apps support Android intent-based command-and-reply routing. Team Council is coordinated by JARVIS, which generates the assistants' contributions sequentially and displays them in the written transcript."
       : answer;
+
+    // Deterministically attach a relevant image card when Serper returned usable image results.
+    // This prevents the language model from silently omitting the app's supported visual output.
+    if (topicImages.length && !finalAnswer.includes("[[VISUAL_IMAGE]]")) {
+      const image = topicImages[0];
+      const clean = (value) => String(value || "").replace(/[|\r\n]+/g, " ").replace(/\[\[|\]\]/g, "").trim();
+      finalAnswer += "\n\n[[VISUAL_IMAGE]]" + image.imageUrl + "||" +
+        clean(image.title || "Image related to this explanation") + "||" +
+        clean(image.sourceName || "Image source") + "||" +
+        image.sourceUrl + "[[/VISUAL_IMAGE]]";
+    }
 
     return res.status(200).json({ reply: finalAnswer });
   } catch (error) {
