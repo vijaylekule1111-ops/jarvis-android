@@ -147,6 +147,30 @@ export default async function handler(req, res) {
   const needsFreshSearch = /\b(latest|today|current|currently|breaking|recent|news|politic(?:s|al)|election|current affairs|this week|right now|as of today|newest|update)\b/i.test(latestUserMessage);
   const newsTopic = /\b(news|politic(?:s|al)|election|current affairs|breaking|headlines)\b/i.test(latestUserMessage);
 
+  async function fetchTopicImages() {
+    if (!process.env.SERPER_API_KEY) return [];
+    const query = latestUserMessage.trim().slice(0, 300);
+    if (query.length < 5 || /^(hi|hello|hey|thanks|thank you|ok|okay)[.!? ]*$/i.test(query)) return [];
+    try {
+      const response = await fetch("https://google.serper.dev/images", {
+        method: "POST",
+        headers: { "X-API-KEY": process.env.SERPER_API_KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({ q: query, gl: "in", hl: "en", num: 5 })
+      });
+      if (!response.ok) return [];
+      const data = await response.json();
+      return (Array.isArray(data.images) ? data.images : []).slice(0, 5).map((item) => ({
+        title: String(item.title || "Related image").slice(0, 160),
+        imageUrl: String(item.imageUrl || ""),
+        sourceUrl: String(item.link || ""),
+        sourceName: String(item.source || item.domain || "Image source").slice(0, 100)
+      })).filter((item) => /^https:\/\//i.test(item.imageUrl) && /^https?:\/\//i.test(item.sourceUrl));
+    } catch (error) {
+      console.error("Serper image search error:", error?.message || error);
+      return [];
+    }
+  }
+
   async function fetchLiveSearch() {
     if (!process.env.SERPER_API_KEY) {
       console.error("Live search diagnostic:", JSON.stringify({ assistant, configured: false, topic: newsTopic ? "news" : "web" }));
@@ -198,6 +222,22 @@ export default async function handler(req, res) {
   }
 
   try {
+    const topicImages = await fetchTopicImages();
+    if (topicImages.length) {
+      safeMessages.push({
+        role: "system",
+        content: [
+          "RELEVANT IMAGE RESULTS: Include one or two images only when they genuinely help explain the subject. Never use unrelated images.",
+          "Embed an image on its own line using exactly: [[VISUAL_IMAGE]]IMAGE_URL||SHORT_CAPTION||SOURCE_NAME||SOURCE_URL[[/VISUAL_IMAGE]]",
+          "Copy both URLs and the source name exactly from these results. Never invent image URLs or attribution. If none is suitable, omit the marker.",
+          "REPORT STYLE: Use a clear title, explanatory paragraphs, meaningful section headings, and a concise takeaway. Use lists only when useful.",
+          topicImages.map((item, index) => "[" + (index + 1) + "] " + JSON.stringify(item)).join("\n\n")
+        ].join("\n\n")
+      });
+    } else {
+      safeMessages.push({ role: "system", content: "REPORT STYLE: Use a clear title, explanatory paragraphs, meaningful section headings, and a concise takeaway. Use lists only when useful. Do not output raw Markdown markers literally." });
+    }
+
     if (needsFreshSearch) {
       const search = await fetchLiveSearch();
       if (search.results.length) {
