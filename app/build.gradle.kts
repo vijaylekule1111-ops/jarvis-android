@@ -66,4 +66,5 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("com.github.vijaylekule1111-ops:openwakeword-android:5fe0124273c1e3f1ca65a6d200df084a525a346e")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    testImplementation("junit:junit:4.13.2")
 }
