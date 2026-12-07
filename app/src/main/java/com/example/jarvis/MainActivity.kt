@@ -986,10 +986,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             val codes = if (barcodeTask.isSuccessful) barcodeTask.result.orEmpty().mapNotNull { it.rawValue }.distinct() else emptyList()
                             runOnUiThread {
                                 val extracted = buildString {
-                                    if (textResult.isNotBlank()) append("VISIBLE TEXT (OCR):\\n").append(textResult.take(6000))
+                                    if (textResult.isNotBlank()) append("VISIBLE TEXT (OCR):\n").append(textResult.take(6000))
                                     if (codes.isNotEmpty()) {
-                                        if (isNotEmpty()) append("\\n\\n")
-                                        append("QR / BARCODE CONTENTS:\\n").append(codes.joinToString("\\n").take(3000))
+                                        if (isNotEmpty()) append("\n\n")
+                                        append("QR / BARCODE CONTENTS:\n").append(codes.joinToString("\n").take(3000))
                                     }
                                 }
                                 if (extracted.isBlank()) {
@@ -997,7 +997,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     Toast.makeText(this@MainActivity, imageScanStatus, Toast.LENGTH_LONG).show()
                                 } else {
                                     imageScanStatus = "Text and code scan complete. Review the extracted content in the message."
-                                    submitCommand("Please analyse this image using the extracted information. Describe only visible non-sensitive content; do not identify any person.\\n\\n$extracted")
+                                    submitCommand("Please analyse this image using the extracted information. Describe only visible non-sensitive content; do not identify any person.\n\n$extracted")
                                 }
                             }
                         }
