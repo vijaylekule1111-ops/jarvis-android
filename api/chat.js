@@ -144,8 +144,8 @@ export default async function handler(req, res) {
   }
 
   const latestUserMessage = [...messages].reverse().find((item) => item?.role === "user")?.content || "";
-  const needsFreshSearch = /\\b(latest|today|current|currently|breaking|recent|news|politic(?:s|al)|election|current affairs|this week|right now|as of today|newest|update)\\b/i.test(latestUserMessage);
-  const newsTopic = /\\b(news|politic(?:s|al)|election|current affairs|breaking|headlines)\\b/i.test(latestUserMessage);
+  const needsFreshSearch = /\b(latest|today|current|currently|breaking|recent|news|politic(?:s|al)|election|current affairs|this week|right now|as of today|newest|update)\b/i.test(latestUserMessage);
+  const newsTopic = /\b(news|politic(?:s|al)|election|current affairs|breaking|headlines)\b/i.test(latestUserMessage);
 
   try {
     if (needsFreshSearch && process.env.TAVILY_API_KEY) {
@@ -159,7 +159,7 @@ export default async function handler(req, res) {
           query: latestUserMessage.slice(0, 500),
           search_depth: "basic",
           topic: newsTopic ? "news" : "general",
-          time_range: /\\b(today|breaking|right now|latest)\\b/i.test(latestUserMessage) ? "day" : "week",
+          time_range: /\b(today|breaking|right now|latest)\b/i.test(latestUserMessage) ? "day" : "week",
           max_results: 5,
           include_answer: true,
           include_raw_content: false
@@ -169,8 +169,8 @@ export default async function handler(req, res) {
         const searchData = await searchResponse.json();
         const results = Array.isArray(searchData.results) ? searchData.results.slice(0, 5) : [];
         const sourceText = results.map((item, index) =>
-          `[${index + 1}] ${String(item.title || "Source").slice(0, 180)}\\nURL: ${String(item.url || "").slice(0, 500)}\\nPublished: ${String(item.published_date || "date not provided")}\\nExcerpt: ${String(item.content || "").slice(0, 900)}`
-        ).join("\\n\\n");
+          `[${index + 1}] ${String(item.title || "Source").slice(0, 180)}\nURL: ${String(item.url || "").slice(0, 500)}\nPublished: ${String(item.published_date || "date not provided")}\nExcerpt: ${String(item.content || "").slice(0, 900)}`
+        ).join("\n\n");
         safeMessages.push({
           role: "system",
           content: [
@@ -180,7 +180,7 @@ export default async function handler(req, res) {
             "Do not invent dates, facts, sources, or URLs. If the results are insufficient, say so.",
             searchData.answer ? `Search summary: ${String(searchData.answer).slice(0, 1600)}` : "",
             sourceText || "No usable search results were returned."
-          ].filter(Boolean).join("\\n\\n")
+          ].filter(Boolean).join("\n\n")
         });
       } else {
         console.warn("Live search provider returned HTTP", searchResponse.status);
