@@ -514,6 +514,38 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     return
                 }
 
+                // TEAM STATUS is a real cross-app probe, not a question for JARVIS's own model.
+                // Each specialist receives an explicit command and must return its own response.
+                val normalizedTeamStatus = command.trim()
+                val isTeamStatusRequest = Regex(
+                    "^(?:team\\s+status|check\\s+team\\s+status|team\\s+online\\s+status)\\b.*$",
+                    RegexOption.IGNORE_CASE
+                ).matches(normalizedTeamStatus)
+                if (BuildConfig.FLAVOR == "jarvis" && isTeamStatusRequest) {
+                    val targets = listOf(
+                        Triple("ULTRON", "com.example.ultron", "ultron"),
+                        Triple("MAYA", "com.example.maya", "maya"),
+                        Triple("BIJLI", "com.example.bijli", "bijli")
+                    )
+                    messages = messages + ("YOU" to command) + ("JARVIS" to "Sending live status requests to all three specialist apps. Waiting for their actual replies...")
+                    input = ""
+                    status = "TEAM STATUS • CONTACTING SPECIALISTS"
+                    val dispatchResults = mutableListOf<String>()
+                    targets.forEach { (name, packageName, assistantId) ->
+                        val probe = "LIVE TEAM STATUS CHECK. This is a direct message from JARVIS. Reply briefly as $name and confirm that this app received and processed this message. Do not claim another assistant is online. If you cannot answer, return the actual error."
+                        try {
+                            val messageId = sendAssistantCommand(packageName, assistantId, probe, "com.example.jarvis")
+                            dispatchResults.add("$name request sent (${messageId.take(8)}).")
+                        } catch (error: Exception) {
+                            dispatchResults.add("$name could not be contacted: ${error.message ?: "launch failed"}.")
+                        }
+                    }
+                    val dispatchSummary = dispatchResults.joinToString(" ")
+                    messages = messages + ("JARVIS" to "$dispatchSummary Actual online status will be confirmed only when each app's correlated reply arrives.")
+                    speak("I have sent live status requests to ULTRON, MAYA and BIJLI. I will report only the replies that return.", language)
+                    return
+                }
+
                 val meetingCommand = command.lowercase(Locale.ROOT)
                     .replace(Regex("^[\\s,]*(?:hey\\s+)?jarvis[\\s,:-]*"), "").trim()
                 val hindiTeamCommand =
