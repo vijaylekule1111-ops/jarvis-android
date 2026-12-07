@@ -3,7 +3,7 @@ name: Build JARVIS, ULTRON, MAYA and BIJLI APKs
 on:
   workflow_dispatch:
   push:
-    branches: [ "main", "build-184-interassistant-coordinator" ]
+    branches: [ "main", "build-184-interassistant-coordinator", "build-185-written-council-responses" ]
 
 jobs:
   build:
