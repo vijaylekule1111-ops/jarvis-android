@@ -149,6 +149,7 @@ export default async function handler(req, res) {
 
   async function fetchLiveSearch() {
     if (!process.env.SERPER_API_KEY) {
+      console.error("Live search diagnostic:", JSON.stringify({ assistant, configured: false, topic: newsTopic ? "news" : "web" }));
       return { provider: null, results: [], error: "SERPER_API_KEY is not configured" };
     }
 
@@ -188,6 +189,7 @@ export default async function handler(req, res) {
         excerpt: String(item.snippet || item.description || "").slice(0, 900)
       })).filter((item) => item.url.startsWith("https://") || item.url.startsWith("http://"));
 
+      console.info("Live search diagnostic:", JSON.stringify({ assistant, configured: true, topic: newsTopic ? "news" : "web", httpStatus: response.status, resultCount: results.length }));
       return { provider: results.length ? "Serper" : null, results };
     } catch (error) {
       console.error("Serper network error:", error?.message || error);
