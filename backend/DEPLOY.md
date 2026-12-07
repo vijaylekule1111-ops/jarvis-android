@@ -33,27 +33,19 @@ Success response:
 The endpoint limits message count and length and includes a basic per-instance request throttle. This in-memory throttle is best-effort and is not a substitute for a persistent rate limiter or provider-side spending controls. Before sharing the app publicly, add stronger abuse protection and monitor API usage. Keep your API key private.
 
 
-## Live web research (Build 231)
+## Live web search (Serper only)
 
-The Android chat endpoint can enrich time-sensitive questions (latest news, politics, current affairs, elections, and recent updates) with Tavily search results. To enable it:
+All four APKs use the same backend, so one Serper API key enables live search for JARVIS, ULTRON, MAYA, and BIJLI.
 
-1. Create a Tavily account and generate an API key in its dashboard.
-2. In Vercel Project Settings → Environment Variables, add `TAVILY_API_KEY` with the key value.
-3. Redeploy the Vercel project so the serverless function receives the new variable.
+1. Create or sign in to your account at [Serper](https://serper.dev/) and copy your API key.
+2. In Vercel Project Settings → Environment Variables, add:
+   - Name: `SERPER_API_KEY`
+   - Value: your Serper API key
+3. Apply it to the Production environment (and Preview too if you test preview deployments).
+4. Redeploy the Vercel backend.
 
-The key stays on the server and is never shipped inside APKs. If it is not configured, the assistant is instructed not to pretend it searched or invent current events. Search provider usage may incur charges according to the Tavily plan.
+The backend uses Serper's Google web-search endpoint for general current information and its news endpoint for news/current-affairs queries. It requests India-focused English results. The key remains server-side; never put it in Android source code, APK assets, GitHub commits, or chat.
 
+No Brave or Tavily key is required. If Serper is not configured, returns an error, or provides no usable results, the assistant must disclose that live search could not be verified rather than invent current facts. Stable everyday questions continue directly to the AI without a web search.
 
-## Hybrid web-search providers (Build 236)
-
-The backend tries configured providers in this order and automatically falls back when a provider errors or returns no usable results:
-
-1. **Serper** — set `SERPER_API_KEY` (Google web/news results; good primary provider).
-2. **Brave Search** — set `BRAVE_SEARCH_API_KEY` (independent web/news index; fallback).
-3. **Tavily** — set `TAVILY_API_KEY` (AI-oriented search; final fallback).
-
-You may configure one, two, or all three. For the intended hybrid setup, configure Serper and Brave first; Tavily is optional. Add keys in Vercel Project Settings → Environment Variables, then redeploy the backend. Keep all keys server-side; never place them in Android source, APK assets, or GitHub commits.
-
-The backend only searches automatically for time-sensitive requests (latest/current/today/news/politics/elections and similar). Ordinary stable questions continue directly to the AI. When no provider is configured or all providers fail, the assistant must disclose that current sources could not be retrieved rather than fabricate news.
-
-Provider plans, quotas, and prices change; check each provider's current dashboard before enabling paid usage.
+Serper usage is subject to the account's current quota and pricing. Check the Serper dashboard before relying on paid usage.
