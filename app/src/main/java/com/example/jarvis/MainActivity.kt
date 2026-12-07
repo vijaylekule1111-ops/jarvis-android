@@ -602,13 +602,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun shouldAutoRouteToTeam(command: String): Boolean {
-        val patterns = listOf(
-            Regex("\\b(design|plan|create|build|develop|compare|analyse|analyze|research|investigate|solve|prepare|draft|strategy|project|architecture|layout|blueprint|budget|workflow|roadmap|proposal|3bhk|2bhk|4bhk)\\b", RegexOption.IGNORE_CASE),
-            Regex("(डिज़ाइन|डिजाइन|प्लान|योजना|नक्शा|तुलना|विश्लेषण|जाँच|समाधान|प्रोजेक्ट|बजट|रणनीति|निर्माण|आर्किटेक्चर|लेआउट|तैयार करो|बनाकर दो|बनाओ|तैयार करें|घर का डिज़ाइन|घर का डिजाइन)")
-        )
-        return patterns.any { it.containsMatchIn(command) }
-    }
+    private fun shouldAutoRouteToTeam(command: String): Boolean =
+        AssistantCoordinator.selectParticipants(command).isNotEmpty()
 
     private fun startIntelligentTeamCouncil(topic: String, language: String) {
         val languageName = when (language) {
@@ -634,7 +629,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         transcript: List<Pair<String, String>>,
         script: JSONArray
     ) {
-        val speakers = listOf("JARVIS", "ULTRON", "MAYA", "BIJLI", "ULTRON", "MAYA", "BIJLI", "JARVIS")
+        val speakers = listOf("JARVIS") + AssistantCoordinator.selectParticipants(topic) + listOf("JARVIS")
         val packageFor = mapOf(
             "JARVIS" to "com.example.jarvis",
             "ULTRON" to "com.example.ultron",
@@ -647,15 +642,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
 
         val speaker = speakers[index]
-        val roleInstruction = when (index) {
-            0 -> "Act as JARVIS, the team lead. Frame the problem, state a preliminary proposal, and identify the decision criteria."
-            1 -> "Act as ULTRON, the security and reliability specialist. Challenge a specific assumption in JARVIS's proposal, explain a concrete risk, and recommend a safeguard."
-            2 -> "Act as MAYA, the strategy and creative specialist. Directly answer ULTRON's challenge and offer a credible alternative with its benefits and trade-offs."
-            3 -> "Act as BIJLI, the execution specialist. Stress-test MAYA's alternative for cost, effort, dependencies, and practical feasibility."
-            4 -> "Act as ULTRON in a second review round. Respond specifically to BIJLI's feasibility points, test the alternative against the original risk, and state what must change for it to be reliable."
-            5 -> "Act as MAYA in a second review round. Address ULTRON's remaining objection and propose a practical compromise that preserves the strongest benefits."
-            6 -> "Act as BIJLI in the final execution review. Turn the compromise into concrete ordered steps and define how the team can verify the result."
-            else -> "Act as JARVIS, the team lead. Weigh the actual arguments from both rounds, explicitly resolve the main disagreement, and deliver the team's final consensus, key caveat, and one clear next step."
+        val roleInstruction = when {
+            index == speakers.lastIndex -> "Act as JARVIS, the team lead. Weigh the actual contributions, resolve disagreements, and deliver the team's consensus, key caveat, and one clear next step."
+            speaker == "JARVIS" -> "Act as JARVIS, the team lead. Frame the problem, state a preliminary proposal, and identify decision criteria."
+            speaker == "ULTRON" -> "Act as ULTRON, the security and reliability specialist. Identify concrete risks, challenge weak assumptions, and recommend safeguards."
+            speaker == "MAYA" -> "Act as MAYA, the strategy and creative specialist. Develop alternatives, explain benefits and trade-offs, and respond to prior contributions."
+            else -> "Act as BIJLI, the execution specialist. Stress-test feasibility, cost, effort, dependencies, and convert proposals into verifiable steps."
         }
         val previous = if (transcript.isEmpty()) {
             "No one has spoken yet."
