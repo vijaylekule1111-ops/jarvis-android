@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -51,6 +52,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -715,6 +718,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 Surface(Modifier.fillMaxSize(), color = screenBackground) {
                     Box(Modifier.fillMaxSize()) {
                     EnergyBackdrop(BuildConfig.FLAVOR)
+                    MatrixRain(BuildConfig.FLAVOR)
                     Column(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
@@ -724,6 +728,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         val assistantColor = when (BuildConfig.FLAVOR) { "ultron" -> Color(0xFFFF4545); "maya" -> Color(0xFFFF79B7); "bijli" -> Color(0xFFFFC857); else -> Cyan }
                         Text(assistantTitle, color = assistantColor, fontSize = 28.sp,
                             fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
+                        Image(painter = painterResource(R.drawable.ic_assistant_launcher),
+                            contentDescription = assistantTitle, modifier = Modifier.size(76.dp))
                         Text(when (BuildConfig.FLAVOR) { "ultron" -> "AUTONOMOUS COMMAND INTERFACE"; "maya" -> "MAYA PERSONAL ASSISTANT"; "bijli" -> "BIJLI PERSONAL ASSISTANT"; else -> "PERSONAL AI INTERFACE" }, color = Muted, fontSize = 10.sp,
                             letterSpacing = 3.sp)
                         Spacer(Modifier.height(24.dp))
@@ -1933,6 +1939,50 @@ private fun LanguageChip(label: String, tag: String, selected: String, onSelect:
         label = { Text(label, fontSize = 12.sp) })
 }
 
+@Composable
+private fun MatrixRain(flavor: String) {
+    val matrixColor = when (flavor) {
+        "ultron" -> android.graphics.Color.rgb(255, 65, 75)
+        "maya" -> android.graphics.Color.rgb(255, 126, 174)
+        "bijli" -> android.graphics.Color.rgb(75, 220, 255)
+        else -> android.graphics.Color.rgb(69, 215, 255)
+    }
+    val transition = rememberInfiniteTransition(label = "matrix-rain")
+    val progress by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), repeatMode = RepeatMode.Restart),
+        label = "matrix-fall"
+    )
+    Canvas(Modifier.fillMaxSize()) {
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = matrixColor
+            textSize = 11.dp.toPx()
+            typeface = android.graphics.Typeface.MONOSPACE
+            alpha = 76
+        }
+        val native = drawContext.canvas.nativeCanvas
+        val columnCount = 15
+        val travelRange = size.height + 280f
+        for (column in 0 until columnCount) {
+            val x = size.width * (column + 0.5f) / columnCount
+            val offset = (progress * travelRange + column * 71f) % travelRange
+            for (row in 0 until 12) {
+                val y = offset - row * 23f
+                if (y in 0f..size.height) {
+                    val token = when ((column + row) % 4) {
+                        0 -> "010101"
+                        1 -> "101100"
+                        2 -> "AI_" + column
+                        else -> "0x" + row + "F"
+                    }
+                    paint.alpha = (76 - row * 4).coerceAtLeast(24)
+                    native.drawText(token, x, y, paint)
+                }
+            }
+        }
+    }
+}
 @Composable
 private fun EnergyBackdrop(flavor: String) {
     val core = when (flavor) {
