@@ -58,19 +58,21 @@ function normalizeSourceUrl(raw) {
 }
 
 function dedupeSearchResults(items) {
-  const seen = new Set();
+  const seenUrls = new Set();
+  const seenTitles = new Set();
   return items.filter((item) => {
+    const url = normalizeSourceUrl(item.url);
     const titleKey = String(item.title || "").toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
-    const key = normalizeSourceUrl(item.url) || titleKey;
-    if (!key || seen.has(key)) return false;
-    seen.add(key);
+    if (!url || seenUrls.has(url) || (titleKey && seenTitles.has(titleKey))) return false;
+    seenUrls.add(url);
+    if (titleKey) seenTitles.add(titleKey);
     return true;
   }).map((item) => ({ ...item, url: normalizeSourceUrl(item.url) }));
 }
 
 function isMaharashtraPoliticalStory(item) {
   const text = `${item.title || ""} ${item.excerpt || ""}`.toLowerCase();
-  return /maharashtra|assembly|legislature|minister|chief minister|cabinet|government|election|politic|bjp|congress|ncp|shiv sena|vidhan|राजकीय|राजकारण|विधानसभा|विधानपरिषद|मंत्री|मुख्यमंत्री|उपमुख्यमंत्री|सरकार|निवडणूक|मतदान|अधिवेशन|विधेयक|ठराव|शासन|महापालिका|नगरपालिका|जिल्हा परिषद/.test(text);
+  return /assembly|legislature|minister|chief minister|cabinet|government|election|politic|bjp|congress|ncp|shiv sena|vidhan|राजकीय|राजकारण|विधानसभा|विधानपरिषद|मंत्री|मुख्यमंत्री|उपमुख्यमंत्री|सरकार|निवडणूक|मतदान|अधिवेशन|विधेयक|ठराव|शासन|महापालिका|नगरपालिका|जिल्हा परिषद/.test(text);
 }
 
 function formatVerifiedSources(results) {
@@ -223,7 +225,7 @@ export default async function handler(req, res) {
         ? "https://google.serper.dev/images"
         : newsTopic ? "https://google.serper.dev/news" : "https://google.serper.dev/search";
       const searchQuery = maharashtraPoliticalNews
-        ? "Maharashtra political news today Maharashtra government assembly minister election 8 December 2026"
+        ? "Maharashtra political news today Maharashtra government assembly minister election latest updates"
         : latestUserMessage.slice(0, 500);
       const response = await fetch(endpoint, {
         method: "POST",
