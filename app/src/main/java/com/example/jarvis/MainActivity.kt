@@ -216,14 +216,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     }
                     val uri = Uri.parse("geo:${location.latitude},${location.longitude}?q=${location.latitude},${location.longitude}(Nearby%20places)")
                     startActivity(Intent(Intent.ACTION_VIEW, uri))
-                    status = "NEARBY PLACES OPENED"
                 } catch (e: Exception) {
                     Toast.makeText(this@MainActivity, "Maps उघडता आले नाहीत: ${e.message}", Toast.LENGTH_LONG).show()
                 }
             }
             var language by remember { mutableStateOf("en-IN") }
             var input by remember { mutableStateOf("") }
-            var reactorOutput by remember { mutableStateOf(78f) }
             var status by remember { mutableStateOf("SYSTEM STANDBY") }
             var isLoading by remember { mutableStateOf(false) }
             var skipAutoRouteOnce by remember { mutableStateOf(false) }
