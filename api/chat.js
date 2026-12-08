@@ -194,13 +194,19 @@ export default async function handler(req, res) {
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          q: latestUserMessage.slice(0, 500),
+          q: newsTopic
+            ? (/महाराष्ट्र|महाराष्ट्रातील|maharashtra/i.test(latestUserMessage)
+                ? "Maharashtra India latest news today"
+                : /भारत|भारतातील|india|national/i.test(latestUserMessage)
+                  ? "India latest news today"
+                  : latestUserMessage.replace(/आजच्या|ताज्या|बातम्या|अलीकडील|घडामोडी/gu, " ").trim() + " latest news India")
+            : latestUserMessage.slice(0, 500),
           gl: "in",
           hl: "en",
-          num: 5,
-          ...(newsTopic && /\b(today|right now|breaking|आज|आजच्या|aaj ki)\b/i.test(latestUserMessage)
+          num: 10,
+          ...(newsTopic && /\b(today|right now|breaking|आज|आजच्या|aaj ki)\b|आजच्या|ताज्या/iu.test(latestUserMessage)
             ? { tbs: "qdr:d" }
-            : newsTopic && /\b(recent|this week|last week|अलीकडील|गेल्या आठवड्यात)\b/i.test(latestUserMessage)
+            : newsTopic && /\b(recent|this week|last week)\b|अलीकडील|गेल्या आठवड्यात/iu.test(latestUserMessage)
               ? { tbs: "qdr:w" }
               : {})
         })
@@ -219,7 +225,12 @@ export default async function handler(req, res) {
         url: String(item.link || "").slice(0, 500),
         published: String(item.date || "date not provided").slice(0, 100),
         excerpt: String(item.snippet || item.description || "").slice(0, 900)
-      })).filter((item) => item.url.startsWith("https://") || item.url.startsWith("http://"));
+      })).filter((item) => {
+        if (!(item.url.startsWith("https://") || item.url.startsWith("http://"))) return false;
+        if (newsTopic && !/horoscope|astrology| राशिभविष्य|राशिफल|gold rate|silver rate|commodity price/i.test(latestUserMessage) &&
+            /horoscope|astrology| राशिभविष्य|राशिफल/i.test(item.title + " " + item.excerpt)) return false;
+        return true;
+      });
 
       console.info("Live search diagnostic:", JSON.stringify({ assistant, configured: true, topic: newsTopic ? "news" : "web", httpStatus: response.status, resultCount: results.length }));
       return { provider: results.length ? "Serper" : null, results };
@@ -243,6 +254,7 @@ export default async function handler(req, res) {
             "Treat these results as the evidence base for factual and biographical claims. Prefer official government, election, legislature, and primary-source pages; use reputable news outlets for corroboration. Do not add biographical claims that are absent from the sources.",
             "Do not guess a person’s political party, profession, education, dates, offices, or achievements. If sources disagree, state the discrepancy; if a claim is unsupported, omit it or explicitly say it could not be verified.",
             "Cite each factual claim with numbered markers such as [1]. You MUST finish with a complete Sources section listing every cited source as a numbered item with exact title, publisher, publication date when available, and full URL. Never output citation markers like [1] unless the matching source appears in that Sources section. If sources do not support the answer, say that clearly and do not guess.",
+            "For news requests, prioritize directly relevant, recent news reports. Exclude horoscope, astrology, entertainment, gold/silver prices, and generic lifestyle items unless explicitly requested. For Maharashtra requests, prefer Maharashtra-specific reporting and official Maharashtra government sources. State the current date in Asia/Kolkata only when supported by the runtime date; never copy an older date as today's date. Show the full clickable source URLs in a clearly labeled Sources section.",
             "Never invent publication dates, facts, sources, or URLs. If evidence is insufficient, say so.",
             search.summary ? `Search summary: ${search.summary}` : "",
             sourceText
