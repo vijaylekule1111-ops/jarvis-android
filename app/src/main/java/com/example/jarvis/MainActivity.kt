@@ -1144,27 +1144,29 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             }
                         }
                         Spacer(Modifier.height(12.dp))
-                        OutlinedTextField(
-                            value = input, onValueChange = { input = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text(if (BuildConfig.FLAVOR == "ultron") "Enter an ULTRON command…" else "Type a command, Sir…", color = Muted) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send)
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { submitCommand(input) },
-                                enabled = !isLoading,
-                                modifier = Modifier.weight(1f)
-                            ) { Text(if (isLoading) "PROCESSING..." else if (BuildConfig.FLAVOR == "ultron") "EXECUTE" else "SEND") }
-                            Button(onClick = {
-                                status = "LISTENING..."
-                                setOrbState(WakeWordService.STATE_LISTENING)
-                                if (ContextCompat.checkSelfPermission(
-                                        this@MainActivity, Manifest.permission.RECORD_AUDIO
-                                    ) == PackageManager.PERMISSION_GRANTED) launchSpeech()
-                                else micPermission.launch(Manifest.permission.RECORD_AUDIO)
-                            }, modifier = Modifier.weight(1f)) { Text(if (BuildConfig.FLAVOR == "ultron") "🎙 COMMAND" else "🎙 SPEAK") }
+                        Surface(Modifier.fillMaxWidth(), color = Color.White, shape = RoundedCornerShape(28.dp), shadowElevation = 3.dp) {
+                            Row(Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("＋", color = Color(0xFF596579), fontSize = 20.sp, modifier = Modifier.padding(horizontal = 4.dp))
+                                OutlinedTextField(
+                                    value = input, onValueChange = { input = it },
+                                    modifier = Modifier.weight(1f),
+                                    placeholder = { Text("Ask anything", color = Color(0xFF8994A4)) },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
+                                        focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent
+                                    )
+                                )
+                                IconButton(onClick = {
+                                    status = "LISTENING..."
+                                    setOrbState(WakeWordService.STATE_LISTENING)
+                                    if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) launchSpeech()
+                                    else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                                }) { Text("🎙", fontSize = 17.sp) }
+                                IconButton(onClick = { submitCommand("open camera") }) { Text("◎", fontSize = 19.sp) }
+                                IconButton(onClick = { submitCommand(input) }, enabled = !isLoading) { Text(if (isLoading) "…" else "➤", color = accent, fontSize = 20.sp) }
+                            }
                         }
                         Spacer(Modifier.height(12.dp))
                         if (BuildConfig.FLAVOR != "ultron") {
