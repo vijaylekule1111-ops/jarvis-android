@@ -1908,78 +1908,155 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private fun handleContactCommand(command: String, onReply: (String) -> Unit): Boolean {
         val text = command.trim()
         val lower = text.lowercase(Locale.ROOT)
+
         if (lower.startsWith("add contact ") || lower.startsWith("create contact ")) {
             val name = text.substringAfter("contact ").trim()
             return try {
-                startActivity(Intent(Intent.ACTION_INSERT, ContactsContract.Contacts.CONTENT_URI).putExtra(ContactsContract.Intents.Insert.NAME, name))
+                startActivity(Intent(Intent.ACTION_INSERT, ContactsContract.Contacts.CONTENT_URI)
+                    .putExtra(ContactsContract.Intents.Insert.NAME, name))
                 onReply("Opening the Contacts form to add " + name + ". Save it there when ready.")
                 true
             } catch (_: Exception) { onReply("I could not open Contacts."); true }
         }
+
         val callMatch = Regex("^call(?: contact)? (.+)$", RegexOption.IGNORE_CASE).find(text)
         val whatsappMatch = Regex("^send whatsapp message to (.+?) saying (.+)$", RegexOption.IGNORE_CASE).find(text)
+        val findPatterns = listOf(
+            Regex("^(?:find|search|show|get) (?:the )?(?:contact )?(.+?) in (?:my )?contacts$", RegexOption.IGNORE_CASE),
+            Regex("^(?:search|find) (?:my )?contacts for (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^(?:show me )?(?:the )?(?:phone )?number (?:for|of) (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^(?:what is|what's) (.+?)(?:'s)? (?:phone )?number$", RegexOption.IGNORE_CASE),
+            Regex("^(?:find|search|show|get) contact (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^(?:find|search|show|get) (.+?) contact$", RegexOption.IGNORE_CASE),
+            Regex("^माझ्या कॉन्टॅक्टमध्ये (.+?) शोधा$", RegexOption.IGNORE_CASE),
+            Regex("^संपर्क में (.+?) खोजो$", RegexOption.IGNORE_CASE),
+            Regex("^(.+?) का नंबर बताओ$", RegexOption.IGNORE_CASE)
+        )
+        val findMatch = findPatterns.firstNotNullOfOrNull { it.find(text) }
         val action = when {
             lower.startsWith("edit contact ") -> "edit"
             lower.startsWith("delete contact ") -> "delete"
             callMatch != null -> "call"
             whatsappMatch != null -> "whatsapp"
-            lower.startsWith("find contact ") || lower.startsWith("search contact ") || lower.startsWith("show contact ") || lower.startsWith("get contact ") -> "find"
+            findMatch != null -> "find"
             else -> return false
         }
         val name = when (action) {
             "call" -> callMatch!!.groupValues[1].trim()
             "whatsapp" -> whatsappMatch!!.groupValues[1].trim()
+            "find" -> findMatch!!.groupValues[1].trim().trimEnd('?', '.', '!', ',')
             else -> text.substringAfter("contact ").trim()
         }
+        if (name.isBlank()) return false
         val whatsappMessage = whatsappMatch?.groupValues?.get(2)?.trim().orEmpty()
+
         val perform = {
             try {
-                val cols = arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.LOOKUP_KEY, ContactsContract.Contacts.DISPLAY_NAME)
-                val c = contentResolver.query(ContactsContract.Contacts.CONTENT_URI, cols, ContactsContract.Contacts.DISPLAY_NAME + " LIKE ?", arrayOf("%" + name + "%"), ContactsContract.Contacts.DISPLAY_NAME + " ASC")
-                var id: String? = null; var key: String? = null; var display: String? = null
-                c?.use { if (it.moveToFirst()) { id = it.getString(0); key = it.getString(1); display = it.getString(2) } }
-                if (id == null || key == null) onReply("I could not find a contact named " + name + ".")
-                else {
-                    val uri = ContactsContract.Contacts.getLookupUri(id!!.toLong(), key!!)
-                    when (action) {
-                        "edit" -> { startActivity(Intent(Intent.ACTION_EDIT).setData(uri)); onReply("Opening " + display + " for editing.") }
-                        "delete" -> { startActivity(Intent(Intent.ACTION_VIEW, uri)); onReply("I opened " + display + ". In Contacts, tap the three-dot menu, choose Delete, then confirm if you want to remove this contact.") }
-                        else -> {
-                            val pc = contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER), ContactsContract.CommonDataKinds.Phone.CONTACT_ID + " = ?", arrayOf(id), null)
-                            val nums = mutableListOf<String>()
-                            pc?.use { cur -> while (cur.moveToNext()) nums.add(cur.getString(0)) }
-                            val phone = nums.firstOrNull()
-                            when (action) {
-                                "call" -> if (phone.isNullOrBlank()) onReply("No phone number is saved for " + display + ".") else {
-                                    startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + phone)))
-                                    onReply("Opening the dialer for " + display + ". Review the number and tap Call.")
-                                }
-                                "whatsapp" -> if (phone.isNullOrBlank()) onReply("No phone number is saved for " + display + ".") else {
-                                    val rawDigits = phone.filter { it.isDigit() }
-                                    val whatsappNumber = when {
-                                        rawDigits.length == 10 -> "91" + rawDigits
-                                        rawDigits.length == 11 && rawDigits.startsWith("0") -> "91" + rawDigits.drop(1)
-                                        else -> rawDigits
-                                    }
-                                    val chatUri = Uri.parse("https://wa.me/" + whatsappNumber + "?text=" + Uri.encode(whatsappMessage))
-                                    val whatsappIntent = Intent(Intent.ACTION_VIEW, chatUri).setPackage("com.whatsapp")
-                                    try {
-                                        startActivity(whatsappIntent)
-                                    } catch (_: Exception) {
-                                        startActivity(Intent(Intent.ACTION_VIEW, chatUri))
-                                    }
-                                    onReply("Opening WhatsApp with your message to " + display + ". Review it and tap Send.")
-                                }
-                                else -> onReply(if (nums.isEmpty()) "No phone number is saved for " + display + "." else display + "'s number is " + nums.distinct().joinToString(", ") + ".")
-                            }
+                var id: String? = null
+                var display: String? = null
+                var lookupKey: String? = null
+
+                // If the request contains digits, search saved phone numbers locally.
+                val digits = name.filter { it.isDigit() }
+                if (digits.length >= 4 && digits.length >= name.count { it.isLetter() }) {
+                    val phoneCursor = contentResolver.query(
+                        ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                        arrayOf(ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
+                            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME),
+                        ContactsContract.CommonDataKinds.Phone.NUMBER + " LIKE ?",
+                        arrayOf("%" + digits + "%"),
+                        ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC"
+                    )
+                    phoneCursor?.use {
+                        if (it.moveToFirst()) {
+                            id = it.getString(0)
+                            display = it.getString(1)
                         }
+                    }
+                } else {
+                    val contactCursor = contentResolver.query(
+                        ContactsContract.Contacts.CONTENT_URI,
+                        arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME),
+                        ContactsContract.Contacts.DISPLAY_NAME + " LIKE ?",
+                        arrayOf("%" + name + "%"),
+                        ContactsContract.Contacts.DISPLAY_NAME + " ASC"
+                    )
+                    contactCursor?.use {
+                        if (it.moveToFirst()) {
+                            id = it.getString(0)
+                            display = it.getString(1)
+                        }
+                    }
+                }
+
+                if (id != null) {
+                    val keyCursor = contentResolver.query(
+                        ContactsContract.Contacts.CONTENT_URI,
+                        arrayOf(ContactsContract.Contacts.LOOKUP_KEY),
+                        ContactsContract.Contacts._ID + " = ?",
+                        arrayOf(id),
+                        null
+                    )
+                    keyCursor?.use { if (it.moveToFirst()) lookupKey = it.getString(0) }
+                }
+
+                if (id == null || display == null) {
+                    onReply("I could not find a contact matching " + name + ". Try the person's saved name or at least the last four digits of the number.")
+                } else {
+                    val phoneCursor = contentResolver.query(
+                        ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                        arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
+                        ContactsContract.CommonDataKinds.Phone.CONTACT_ID + " = ?",
+                        arrayOf(id),
+                        null
+                    )
+                    val numbers = mutableListOf<String>()
+                    phoneCursor?.use { cursor -> while (cursor.moveToNext()) numbers.add(cursor.getString(0)) }
+                    val phone = numbers.firstOrNull()
+                    val uri = if (lookupKey != null) ContactsContract.Contacts.getLookupUri(id!!.toLong(), lookupKey!!) else null
+
+                    when (action) {
+                        "edit" -> if (uri != null) {
+                            startActivity(Intent(Intent.ACTION_EDIT).setData(uri))
+                            onReply("Opening " + display + " for editing.")
+                        } else onReply("I could not open that contact for editing.")
+                        "delete" -> if (uri != null) {
+                            startActivity(Intent(Intent.ACTION_VIEW, uri))
+                            onReply("I opened " + display + ". In Contacts, use the menu and confirm deletion there if you choose.")
+                        } else onReply("I could not open that contact.")
+                        "call" -> if (phone.isNullOrBlank()) onReply("No phone number is saved for " + display + ".") else {
+                            startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + phone)))
+                            onReply("Opening the dialer for " + display + ". Review the number and tap Call.")
+                        }
+                        "whatsapp" -> if (phone.isNullOrBlank()) onReply("No phone number is saved for " + display + ".") else {
+                            val rawDigits = phone.filter { it.isDigit() }
+                            val whatsappNumber = when {
+                                rawDigits.length == 10 -> "91" + rawDigits
+                                rawDigits.length == 11 && rawDigits.startsWith("0") -> "91" + rawDigits.drop(1)
+                                else -> rawDigits
+                            }
+                            val chatUri = Uri.parse("https://wa.me/" + whatsappNumber + "?text=" + Uri.encode(whatsappMessage))
+                            try {
+                                startActivity(Intent(Intent.ACTION_VIEW, chatUri).setPackage("com.whatsapp"))
+                            } catch (_: Exception) {
+                                startActivity(Intent(Intent.ACTION_VIEW, chatUri))
+                            }
+                            onReply("Opening WhatsApp with your message to " + display + ". Review it and tap Send.")
+                        }
+                        else -> onReply(if (numbers.isEmpty()) "No phone number is saved for " + display + "."
+                            else display + "'s number is " + numbers.distinct().joinToString(", ") + ".")
                     }
                 }
             } catch (_: SecurityException) { onReply("Contacts permission was not granted.") }
             catch (_: Exception) { onReply("Sorry, I could not complete that contact action.") }
         }
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) perform()
-        else { pendingContactsPermissionAction = perform; contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS) }
+
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
+            perform()
+        } else {
+            pendingContactsPermissionAction = perform
+            contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+        }
         return true
     }
     private fun handleCameraCommand(command: String): String? {
