@@ -168,7 +168,7 @@ export default async function handler(req, res) {
 
   const latestUserMessage = [...messages].reverse().find((item) => item?.role === "user")?.content || "";
   const needsImageSearch = /image search|search images|find pictures|प्रतिमा शोध|फोटो शोध|चित्र खोज|तस्वीर खोज/i.test(latestUserMessage);
-  const needsFreshSearch = /\b(latest|today|current|currently|breaking|recent|news|politic(?:s|al)|election|current affairs|this week|right now|as of today|newest|update|nearby|near me|places near|around my location|near coordinates)\b|आज|आजच्या|आजचे|सध्याचे|सध्याची|ताज्या|बातम्या|राजकारण|राजकीय|निवडणूक|मतदान|लोकसभा|विधानसभा|मुख्यमंत्री|पंतप्रधान|खासदार|आमदार|मंत्री|नेता|नेत्याबद्दल|समाचार|ताज़ा|हालिया|अभी|सांसद|विधायक|आसपास|मेरे पास|नजदीक/i.test(latestUserMessage);
+  const needsFreshSearch = /\b(latest|today|current|currently|breaking|recent|news|politic(?:s|al)|election|current affairs|this week|right now|as of today|newest|update|nearby|near me|places near|around my location|near coordinates)\b|आज|आजच्या|आजचे|सध्याचे|सध्याची|ताज्या|बातम्या|राजकारण|राजकीय|निवडणूक|मतदान|लोकसभा|विधानसभा|मुख्यमंत्री|पंतप्रधान|खासदार|आमदार|मंत्री|नेता|नेत्याबद्दल|समाचार|ताज़ा|हालिया|अभी|सांसद|विधायक|आसपास|मेरे पास|नजदीक/i.test(latestUserMessage) || needsImageSearch;
   const newsTopic = /\b(news|politic(?:s|al)|election|current affairs|breaking|headlines)\b|बातम्या|राजकारण|राजकीय|निवडणूक|मतदान|लोकसभा|विधानसभा|मुख्यमंत्री|पंतप्रधान|खासदार|आमदार|मंत्री|समाचार|ताज़ा|हालिया|संसद|चुनाव/i.test(latestUserMessage);
 
   async function fetchLiveSearch() {
@@ -227,7 +227,7 @@ export default async function handler(req, res) {
       const search = await fetchLiveSearch();
       if (search.results.length) {
         const sourceText = search.results.map((item, index) =>
-          `[${index + 1}] Provider: ${item.provider}\\nTitle: ${item.title}\\nURL: ${item.url}\\nPublished: ${item.published}\\nExcerpt: ${item.excerpt}`
+          `[${index + 1}] Provider: ${item.provider}\\nTitle: ${item.title}\\nURL: ${item.url}\\nImage URL: ${item.imageUrl || "not applicable"}\\nPublished: ${item.published}\\nExcerpt: ${item.excerpt}`
         ).join("\\n\\n");
         safeMessages.push({
           role: "system",
