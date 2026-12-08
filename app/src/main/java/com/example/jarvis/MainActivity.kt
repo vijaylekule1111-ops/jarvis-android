@@ -464,9 +464,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             "Context ledger is valid, but it contains no entries."
                         } else {
                             val formatter = SimpleDateFormat("dd MMM yyyy HH:mm:ss", Locale.getDefault())
-                            "Context ledger: VALID. Showing ${entries.size} newest entries (newest first).\\n" +
-                                entries.joinToString("\\n\\n") { entry ->
-                                    "#${entry.sequence} | ${formatter.format(Date(entry.timestamp))} | ${entry.eventType} | ${entry.actor}\\n${entry.payload}"
+                            "Context ledger: VALID. Showing ${entries.size} newest entries (newest first).\n" +
+                                entries.joinToString("\n\n") { entry ->
+                                    "#${entry.sequence} | ${formatter.format(Date(entry.timestamp))} | ${entry.eventType} | ${entry.actor}\n${entry.payload}"
                                 }
                         }
                     }.getOrElse { error ->
@@ -684,19 +684,19 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                                     Do not invent or simulate missing answers.
                                                 """.trimIndent())
                                                 councilTranscript.forEach { (specialist, answer) ->
-                                                    partialHistory.add(specialist to "Actual reply from $specialist APK:\\n$answer")
+                                                    partialHistory.add(specialist to "Actual reply from $specialist APK:\n$answer")
                                                 }
                                                 status = "TEAM QUESTION • SYNTHESIZING PARTIAL ANSWERS"
                                                 askJarvis(partialHistory, assistant = "jarvis") { synthesis ->
                                                     synthesis.fold(
                                                         onSuccess = { answer ->
-                                                            messages = messages + ("JARVIS • PARTIAL TEAM ANSWER" to "Received $teamQuestionReceived/3 actual specialist replies. Missing: $missingText.\\n\\n$answer")
+                                                            messages = messages + ("JARVIS • PARTIAL TEAM ANSWER" to "Received $teamQuestionReceived/3 actual specialist replies. Missing: $missingText.\n\n$answer")
                                                             status = "TEAM ANSWER • PARTIAL"
                                                             speak(answer, detectLanguageTag(answer))
                                                         },
                                                         onFailure = {
-                                                            val raw = councilTranscript.joinToString("\\n\\n") { (name, answer) -> "$name:\\n$answer" }
-                                                            messages = messages + ("JARVIS • PARTIAL TEAM REPORT" to "Synthesis unavailable. Received $teamQuestionReceived/3; missing: $missingText.\\n\\n$raw")
+                                                            val raw = councilTranscript.joinToString("\n\n") { (name, answer) -> "$name:\n$answer" }
+                                                            messages = messages + ("JARVIS • PARTIAL TEAM REPORT" to "Synthesis unavailable. Received $teamQuestionReceived/3; missing: $missingText.\n\n$raw")
                                                             status = "TEAM ANSWERS • PARTIAL"
                                                         }
                                                     )
