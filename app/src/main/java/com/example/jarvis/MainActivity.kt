@@ -186,6 +186,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
         setContent {
             var language by remember { mutableStateOf("en-IN") }
+            var coreMode by remember { mutableStateOf(when (BuildConfig.FLAVOR) { "ultron" -> "Ultron (Light)"; "maya" -> "Maya (Agni)"; "bijli" -> "Bijli (Electricity)"; else -> "Jarvis (Thunder)" }) }
+            var coreMenuExpanded by remember { mutableStateOf(false) }
+            var soundEffects by remember { mutableStateOf(true) }
+            var reactorOutput by remember { mutableFloatStateOf(75f) }
             var input by remember { mutableStateOf("") }
             var status by remember { mutableStateOf("SYSTEM STANDBY") }
             var isLoading by remember { mutableStateOf(false) }
@@ -980,44 +984,81 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
 
             val accent = when (BuildConfig.FLAVOR) {
-                "maya" -> Color(0xFFFF7138)
-                "bijli" -> Color(0xFF58DFFF)
-                "ultron" -> Color(0xFFFF4545)
-                else -> Cyan
+                "maya" -> Color(0xFFFF7A24)
+                "bijli" -> Color(0xFF8B5CF6)
+                "ultron" -> Color(0xFFE0B52F)
+                else -> Color(0xFF168BDE)
             }
-            val screenBackground = when (BuildConfig.FLAVOR) {
-                "maya" -> Color(0xFF160704)
-                "bijli" -> Color(0xFF030A20)
-                else -> Navy
-            }
-            MaterialTheme(colorScheme = darkColorScheme(
-                primary = accent, background = screenBackground, surface = Panel,
-                onBackground = Color.White, onSurface = Color.White
+            val screenBackground = Color(0xFFF4F6FA)
+            MaterialTheme(colorScheme = lightColorScheme(
+                primary = accent, background = screenBackground, surface = Color.White,
+                onBackground = Color(0xFF172033), onSurface = Color(0xFF172033)
             )) {
                 Surface(Modifier.fillMaxSize(), color = screenBackground) {
-                    Box(Modifier.fillMaxSize()) {
-                    EnergyBackdrop(BuildConfig.FLAVOR)
-                    MatrixRain(BuildConfig.FLAVOR)
                     Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween) {
+                            Surface(color = Color.White, shape = RoundedCornerShape(24.dp), shadowElevation = 2.dp) {
+                                Text("●  " + when (BuildConfig.FLAVOR) { "ultron" -> "Ultron • Light"; "maya" -> "Maya • Agni"; "bijli" -> "Bijli • Electricity"; else -> "Jarvis • Thunder" },
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = Color(0xFF243247), fontSize = 11.sp)
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = { soundEffects = !soundEffects }) {
+                                    Text(if (soundEffects) "◖))" else "◖×", color = accent, fontSize = 17.sp)
+                                }
+                                TextButton(onClick = { soundEffects = !soundEffects }) {
+                                    Text(if (soundEffects) "Ⅱ" else "▶", color = Color(0xFF243247), fontSize = 17.sp)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Box(Modifier.fillMaxWidth().height(190.dp), contentAlignment = Alignment.Center) {
+                            Reactor(BuildConfig.FLAVOR)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            CoreMetric("CORE OUTPUT", when (BuildConfig.FLAVOR) { "ultron" -> "8.63 PHz"; "maya" -> "6.09 MT"; "bijli" -> "6.94 TV"; else -> "4.50 GW" })
+                            CoreMetric("HARMONIC FREQ", when (BuildConfig.FLAVOR) { "ultron" -> "2.52 Hz"; "maya" -> "1.38 Hz"; "bijli" -> "2.22 Hz"; else -> "1.68 Hz" })
+                            CoreMetric("CONTAINMENT", "99.8%")
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        Text("AI CORE MODE", modifier = Modifier.fillMaxWidth(), color = Color(0xFF596579), fontSize = 11.sp)
+                        Box(Modifier.fillMaxWidth()) {
+                            OutlinedButton(onClick = { coreMenuExpanded = true }, modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = accent)) {
+                                Text(coreMode, modifier = Modifier.weight(1f))
+                                Text("⌄")
+                            }
+                            DropdownMenu(expanded = coreMenuExpanded, onDismissRequest = { coreMenuExpanded = false }) {
+                                listOf("Jarvis (Thunder)", "Ultron (Light)", "Maya (Agni)", "Bijli (Electricity)").forEach { mode ->
+                                    DropdownMenuItem(text = { Text(mode) }, onClick = { coreMode = mode; coreMenuExpanded = false })
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("REACTOR OUTPUT", color = Color(0xFF596579), fontSize = 10.sp)
+                            Text("${reactorOutput.toInt()}%", color = Color(0xFF263449), fontSize = 11.sp)
+                        }
+                        Slider(value = reactorOutput, onValueChange = { reactorOutput = it }, valueRange = 0f..100f,
+                            colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("LOW POWER", color = Color(0xFF7D8795), fontSize = 9.sp)
+                            Text("MAX POWER", color = Color(0xFF7D8795), fontSize = 9.sp)
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("SOUND EFFECTS", color = Color(0xFF596579), fontSize = 11.sp, modifier = Modifier.weight(1f))
+                            Switch(checked = soundEffects, onCheckedChange = { soundEffects = it })
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(when (BuildConfig.FLAVOR) { "ultron" -> "ULTRON IS ONLINE"; "maya" -> "MAYA CORE ONLINE"; "bijli" -> "BIJLI CORE ONLINE"; else -> "JARVIS CORE ONLINE" },
+                            color = Color(0xFF243247), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text(status, color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp)
                         Spacer(Modifier.height(14.dp))
-                        val assistantTitle = when (BuildConfig.FLAVOR) { "ultron" -> "U.L.T.R.O.N."; "maya" -> "M.A.Y.A."; "bijli" -> "B.I.J.L.I."; else -> "J.A.R.V.I.S." }
-                        val assistantColor = when (BuildConfig.FLAVOR) { "ultron" -> Color(0xFFFF4545); "maya" -> Color(0xFFFF79B7); "bijli" -> Color(0xFFFFC857); else -> Cyan }
-                        Text(assistantTitle, color = assistantColor, fontSize = 28.sp,
-                            fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
-                        Image(painter = painterResource(R.drawable.ic_assistant_launcher),
-                            contentDescription = assistantTitle, modifier = Modifier.size(76.dp))
-                        Text(when (BuildConfig.FLAVOR) { "ultron" -> "AUTONOMOUS COMMAND INTERFACE"; "maya" -> "MAYA PERSONAL ASSISTANT"; "bijli" -> "BIJLI PERSONAL ASSISTANT"; else -> "PERSONAL AI INTERFACE" }, color = Muted, fontSize = 10.sp,
-                            letterSpacing = 3.sp)
-                        Spacer(Modifier.height(24.dp))
-                        Reactor(BuildConfig.FLAVOR)
-                        Text(when (BuildConfig.FLAVOR) { "ultron" -> "ULTRON IS ONLINE"; "maya" -> "HELLO, MY SWEET BOSS"; "bijli" -> "BIJLI IS HERE FOR YOU"; else -> "I AM ONLINE, BOSS" }, color = Color.White, fontSize = 17.sp)
-                        Spacer(Modifier.height(5.dp))
-                        Text(status, color = accent, fontSize = 11.sp, letterSpacing = 2.sp)
-                        Spacer(Modifier.height(20.dp))
-                        Text(if (BuildConfig.FLAVOR == "ultron") "COMMAND LANGUAGE" else "VOICE LANGUAGE", color = Muted, fontSize = 11.sp)
+                        Text("VOICE LANGUAGE", color = Color(0xFF596579), fontSize = 11.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             LanguageChip("English", "en-IN", language) { language = it }
                             LanguageChip("हिन्दी", "hi-IN", language) { language = it }
@@ -2264,6 +2305,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 private fun LanguageChip(label: String, tag: String, selected: String, onSelect: (String) -> Unit) {
     FilterChip(selected = selected == tag, onClick = { onSelect(tag) },
         label = { Text(label, fontSize = 12.sp) })
+}
+
+@Composable
+private fun CoreMetric(label: String, value: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 2.dp)) {
+        Text(label, color = Color(0xFF687487), fontSize = 8.sp, fontWeight = FontWeight.Medium)
+        Text(value, color = Color(0xFF253247), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+    }
 }
 
 @Composable
