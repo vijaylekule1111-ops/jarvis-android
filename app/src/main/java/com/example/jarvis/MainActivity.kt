@@ -1021,7 +1021,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                             CoreMetric("CORE OUTPUT", when (BuildConfig.FLAVOR) { "ultron" -> "8.63 PHz"; "maya" -> "6.09 MT"; "bijli" -> "6.94 TV"; else -> "4.50 GW" })
                             CoreMetric("HARMONIC FREQ", when (BuildConfig.FLAVOR) { "ultron" -> "2.52 Hz"; "maya" -> "1.38 Hz"; "bijli" -> "2.22 Hz"; else -> "1.68 Hz" })
-                            CoreMetric("CONTAINMENT", "99.8%")
+                            CoreMetric("CONTAINMENT", "SIMULATED")
                         }
                         Spacer(Modifier.height(16.dp))
                         Text("AI CORE MODE", modifier = Modifier.fillMaxWidth(), color = Color(0xFF596579), fontSize = 11.sp)
@@ -1232,7 +1232,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 }
             }
         }
-    }
 
     private fun startSmartTeamDiscussion(topic: String, language: String) {
         val languageName = "the same language as the user's original topic/request. Automatically distinguish Hindi from Marathi even when both use Devanagari; do not assume Hindi based on script alone"
