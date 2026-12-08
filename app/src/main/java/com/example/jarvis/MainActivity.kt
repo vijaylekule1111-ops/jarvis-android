@@ -615,10 +615,19 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
                 // Explicit TEAM COUNCIL / "ask the team" requests go to each real specialist APK.
                 // Only UUID-correlated AI replies count; delivery acknowledgements do not.
+                val namesAllSpecialists = listOf("ultron", "maya", "bijli").all {
+                    command.contains(it, ignoreCase = true)
+                }
+                val explicitlyConsultsTeam = Regex(
+                    "\\b(?:consult|ask|question|involve|include|coordinate with)\\b",
+                    RegexOption.IGNORE_CASE
+                ).containsMatchIn(command) && namesAllSpecialists
                 val isTeamQuestionRequest = BuildConfig.FLAVOR == "jarvis" && (
                     command.contains("TEAM COUNCIL", ignoreCase = true) ||
                     Regex("^(?:ask|question)\\s+(?:the\\s+)?team\\b", RegexOption.IGNORE_CASE).containsMatchIn(command.trim()) ||
-                    Regex("^ask\\s+(?:ultron|maya|bijli).*(?:independently|separately)", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).containsMatchIn(command.trim())
+                    Regex("^ask\\s+(?:ultron|maya|bijli).*(?:independently|separately)", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).containsMatchIn(command.trim()) ||
+                    command.contains("consult the team", ignoreCase = true) ||
+                    explicitlyConsultsTeam
                 )
                 if (isTeamQuestionRequest) {
                     if (pendingTeamQuestionIds.isNotEmpty()) {
@@ -660,10 +669,41 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 if (index == targets.lastIndex) {
                                     status = "TEAM QUESTION • WAITING FOR 3 ANSWERS"
                                     handler.postDelayed({
-                                        if (!isFinishing && pendingTeamQuestionIds.isNotEmpty()) {
-                                            val missing = pendingTeamQuestionIds.values.toList()
-                                            messages = messages + ("JARVIS" to "Team question timed out. No answer received from: ${missing.joinToString(", ")}. Received $teamQuestionReceived/3 actual answers.")
-                                            status = "TEAM QUESTION • PARTIAL TIMEOUT"
+                                        if (!isFinishing && teamQuestionReceived < 3) {
+                                            val receivedNames = councilTranscript.map { it.first }.toSet()
+                                            val missing = targets.map { it.first }.filterNot { it in receivedNames }
+                                            val missingText = missing.joinToString(", ")
+                                            messages = messages + ("JARVIS" to "Team question timed out. Missing actual replies: $missingText. Received $teamQuestionReceived/3.")
+                                            if (councilTranscript.isNotEmpty()) {
+                                                val partialHistory = mutableListOf<Pair<String, String>>()
+                                                partialHistory.add("YOU" to """
+                                                    Original user request:
+                                                    ${activeTeamQuestion ?: command}
+                                                    Prepare a partial synthesis using ONLY the actual specialist APK replies below.
+                                                    Missing specialists: $missingText. Clearly disclose the missing contributions.
+                                                    Do not invent or simulate missing answers.
+                                                """.trimIndent())
+                                                councilTranscript.forEach { (specialist, answer) ->
+                                                    partialHistory.add(specialist to "Actual reply from $specialist APK:\\n$answer")
+                                                }
+                                                status = "TEAM QUESTION • SYNTHESIZING PARTIAL ANSWERS"
+                                                askJarvis(partialHistory, assistant = "jarvis") { synthesis ->
+                                                    synthesis.fold(
+                                                        onSuccess = { answer ->
+                                                            messages = messages + ("JARVIS • PARTIAL TEAM ANSWER" to "Received $teamQuestionReceived/3 actual specialist replies. Missing: $missingText.\\n\\n$answer")
+                                                            status = "TEAM ANSWER • PARTIAL"
+                                                            speak(answer, detectLanguageTag(answer))
+                                                        },
+                                                        onFailure = {
+                                                            val raw = councilTranscript.joinToString("\\n\\n") { (name, answer) -> "$name:\\n$answer" }
+                                                            messages = messages + ("JARVIS • PARTIAL TEAM REPORT" to "Synthesis unavailable. Received $teamQuestionReceived/3; missing: $missingText.\\n\\n$raw")
+                                                            status = "TEAM ANSWERS • PARTIAL"
+                                                        }
+                                                    )
+                                                }
+                                            } else {
+                                                status = "TEAM QUESTION • NO SPECIALIST ANSWERS"
+                                            }
                                         }
                                     }, 60000L)
                                 }
