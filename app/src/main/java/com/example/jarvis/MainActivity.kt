@@ -1050,8 +1050,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             )) {
                 Surface(Modifier.fillMaxSize(), color = screenBackground) {
                     Box(Modifier.fillMaxSize()) {
-                    EnergyBackdrop(BuildConfig.FLAVOR)
-                    MatrixRain(BuildConfig.FLAVOR)
+                    EnergyBackdrop(BuildConfig.FLAVOR, isProcessing = isLoading)
+                    MatrixRain(BuildConfig.FLAVOR, isProcessing = isLoading)
                     Column(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
@@ -1066,7 +1066,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Text(when (BuildConfig.FLAVOR) { "ultron" -> "AUTONOMOUS COMMAND INTERFACE"; "maya" -> "MAYA PERSONAL ASSISTANT"; "bijli" -> "BIJLI PERSONAL ASSISTANT"; else -> "PERSONAL AI INTERFACE" }, color = Muted, fontSize = 10.sp,
                             letterSpacing = 3.sp)
                         Spacer(Modifier.height(24.dp))
-                        Reactor(BuildConfig.FLAVOR)
+                        Reactor(BuildConfig.FLAVOR, output = if (isLoading) 100f else 78f, isProcessing = isLoading)
                         Spacer(Modifier.height(12.dp))
                         Text(when (BuildConfig.FLAVOR) { "ultron" -> "ULTRON IS ONLINE"; "maya" -> "HELLO, MY SWEET BOSS"; "bijli" -> "BIJLI IS HERE FOR YOU"; else -> "I AM ONLINE, BOSS" }, color = Color.White, fontSize = 17.sp)
                         Spacer(Modifier.height(5.dp))
@@ -2339,7 +2339,7 @@ private fun LanguageChip(label: String, tag: String, selected: String, onSelect:
 }
 
 @Composable
-private fun MatrixRain(flavor: String) {
+private fun MatrixRain(flavor: String, isProcessing: Boolean = false) {
     val matrixColor = when (flavor) {
         "ultron" -> android.graphics.Color.rgb(255, 215, 92)
         "maya" -> android.graphics.Color.rgb(255, 113, 56)
@@ -2350,7 +2350,7 @@ private fun MatrixRain(flavor: String) {
     val progress by transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(7200, easing = LinearEasing), repeatMode = RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(if (isProcessing) 1500 else 7200, easing = LinearEasing), repeatMode = RepeatMode.Restart),
         label = "matrix-fall"
     )
     val glitch by transition.animateFloat(
@@ -2364,7 +2364,7 @@ private fun MatrixRain(flavor: String) {
             color = matrixColor
             textSize = 10.dp.toPx()
             typeface = android.graphics.Typeface.MONOSPACE
-            alpha = 86
+            alpha = if (isProcessing) 145 else 86
         }
         val native = drawContext.canvas.nativeCanvas
         val columnCount = 19
@@ -2397,7 +2397,15 @@ private fun MatrixRain(flavor: String) {
             alpha = 22
             strokeWidth = 1.2.dp.toPx()
         }
-        native.drawLine(0f, scanY, size.width, scanY, scanPaint)
+        native.drawLine(0f, scanY, size.width,, scanY, scanPaint)
+        if (isProcessing) {
+            scanPaint.alpha = 58
+            scanPaint.strokeWidth = 2.2.dp.toPx()
+            val secondScanY = (scanY + size.height * 0.18f) % size.height
+            val thirdScanY = (scanY + size.height * 0.36f) % size.height
+            native.drawLine(0f, secondScanY, size.width, secondScanY, scanPaint)
+            native.drawLine(0f, thirdScanY, size.width, thirdScanY, scanPaint)
+        }
         val telemetry = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             color = matrixColor
             alpha = 92
@@ -2411,11 +2419,11 @@ private fun MatrixRain(flavor: String) {
             else -> "JARVIS // THUNDER-LINK"
         }
         native.drawText(tag, 12.dp.toPx(), 22.dp.toPx(), telemetry)
-        native.drawText("LIVE FEED  •  HEX STREAM  •  " + (tick % 10000), 12.dp.toPx(), 35.dp.toPx(), telemetry)
+        native.drawText(if (isProcessing) "AI CORE ACTIVE  •  DEEP SCAN  •  " + (tick % 10000) else "LIVE FEED  •  HEX STREAM  •  " + (tick % 10000), 12.dp.toPx(), 35.dp.toPx(), telemetry)
     }
 }
 @Composable
-private fun EnergyBackdrop(flavor: String) {
+private fun EnergyBackdrop(flavor: String, isProcessing: Boolean = false) {
     val core = when (flavor) {
         "maya" -> Color(0xFFFF4B18)
         "bijli" -> Color(0xFF9B72FF)
@@ -2432,13 +2440,13 @@ private fun EnergyBackdrop(flavor: String) {
     val expansion by pulse.animateFloat(
         initialValue = 0.12f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2400), RepeatMode.Restart)
+        animationSpec = infiniteRepeatable(tween(if (isProcessing) 850 else 2400), RepeatMode.Restart)
     )
     Canvas(Modifier.fillMaxSize()) {
         val c = center
         val maxRadius = size.maxDimension * 0.78f
-        drawCircle(outer.copy(alpha = 0.13f), maxRadius * 0.72f, c)
-        drawCircle(core.copy(alpha = 0.12f), maxRadius * 0.38f, c)
+        drawCircle(outer.copy(alpha = if (isProcessing) 0.24f else 0.13f), maxRadius * 0.72f, c)
+        drawCircle(core.copy(alpha = if (isProcessing) 0.22f else 0.12f), maxRadius * 0.38f, c)
         drawCircle(core.copy(alpha = (1f - expansion) * 0.32f), maxRadius * expansion, c,
             style = Stroke(2.dp.toPx()))
         if (flavor == "maya") {
@@ -2458,7 +2466,7 @@ private fun EnergyBackdrop(flavor: String) {
 }
 
 @Composable
-private fun Reactor(flavor: String, output: Float = 78f) {
+private fun Reactor(flavor: String, output: Float = 78f, isProcessing: Boolean = false) {
     val core = when (flavor) {
         "maya" -> Color(0xFFFF642D)
         "bijli" -> Color(0xFF9B72FF)
@@ -2482,13 +2490,13 @@ private fun Reactor(flavor: String, output: Float = 78f) {
     val rotation by scan.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(if (flavor == "ultron") 1700 else 3200, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(if (isProcessing) 900 else if (flavor == "ultron") 1700 else 3200, easing = LinearEasing), RepeatMode.Restart),
         label = "radar-sweep"
     )
     val pulse by scan.animateFloat(
         initialValue = 0.82f,
         targetValue = 1.04f,
-        animationSpec = infiniteRepeatable(tween(1100), RepeatMode.Reverse),
+        animationSpec = infiniteRepeatable(tween(if (isProcessing) 420 else 1100), RepeatMode.Reverse),
         label = "radar-pulse"
     )
     Box(Modifier.size(292.dp), contentAlignment = Alignment.Center) {
