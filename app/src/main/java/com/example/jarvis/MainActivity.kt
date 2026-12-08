@@ -989,10 +989,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 "ultron" -> Color(0xFFE0B52F)
                 else -> Color(0xFF168BDE)
             }
-            val screenBackground = Color(0xFFF4F6FA)
-            MaterialTheme(colorScheme = lightColorScheme(
-                primary = accent, background = screenBackground, surface = Color.White,
-                onBackground = Color(0xFF172033), onSurface = Color(0xFF172033)
+            val screenBackground = Color(0xFF031421)
+            MaterialTheme(colorScheme = darkColorScheme(
+                primary = accent, background = screenBackground, surface = Color(0xFF071D2D),
+                onBackground = Color(0xFFEAF6FF), onSurface = Color(0xFFEAF6FF)
             )) {
                 Surface(Modifier.fillMaxSize(), color = screenBackground) {
                     Column(
@@ -1001,9 +1001,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     ) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween) {
-                            Surface(color = Color.White, shape = RoundedCornerShape(24.dp), shadowElevation = 2.dp) {
+                            Surface(color = Color(0xFF092438), shape = RoundedCornerShape(24.dp), shadowElevation = 2.dp) {
                                 Text("●  " + when (BuildConfig.FLAVOR) { "ultron" -> "Ultron • Light"; "maya" -> "Maya • Agni"; "bijli" -> "Bijli • Electricity"; else -> "Jarvis • Thunder" },
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = Color(0xFF243247), fontSize = 11.sp)
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = Color(0xFFEAF6FF), fontSize = 11.sp)
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 TextButton(onClick = { soundEffects = !soundEffects }) {
@@ -1019,12 +1019,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             Reactor(BuildConfig.FLAVOR, Modifier.size(184.dp))
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            CoreMetric("CORE OUTPUT", when (BuildConfig.FLAVOR) { "ultron" -> "8.63 PHz"; "maya" -> "6.09 MT"; "bijli" -> "6.94 TV"; else -> "4.50 GW" })
-                            CoreMetric("HARMONIC FREQ", when (BuildConfig.FLAVOR) { "ultron" -> "2.52 Hz"; "maya" -> "1.38 Hz"; "bijli" -> "2.22 Hz"; else -> "1.68 Hz" })
+                            CoreMetric("CORE OUTPUT", "SIMULATED")
+                            CoreMetric("HARMONIC FREQ", "SIMULATED")
                             CoreMetric("CONTAINMENT", "SIMULATED")
                         }
                         Spacer(Modifier.height(16.dp))
-                        Text("AI CORE MODE", modifier = Modifier.fillMaxWidth(), color = Color(0xFF596579), fontSize = 11.sp)
+                        Text("AI CORE MODE", modifier = Modifier.fillMaxWidth(), color = Color(0xFF91AFC3), fontSize = 11.sp)
                         Box(Modifier.fillMaxWidth()) {
                             OutlinedButton(onClick = { coreMenuExpanded = true }, modifier = Modifier.fillMaxWidth(),
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = accent)) {
@@ -1040,12 +1040,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Spacer(Modifier.height(8.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("REACTOR OUTPUT", color = Color(0xFF596579), fontSize = 10.sp)
-                            Text("${reactorOutput.toInt()}%", color = Color(0xFF263449), fontSize = 11.sp)
+                            Text("${reactorOutput.toInt()}%", color = Color(0xFFEAF6FF), fontSize = 11.sp)
                         }
                         Slider(value = reactorOutput, onValueChange = { reactorOutput = it }, valueRange = 0f..100f,
                             colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("LOW POWER", color = Color(0xFF7D8795), fontSize = 9.sp)
+                            Text("LOW POWER", color = Color(0xFF91AFC3), fontSize = 9.sp)
                             Text("MAX POWER", color = Color(0xFF7D8795), fontSize = 9.sp)
                         }
                         Spacer(Modifier.height(12.dp))
@@ -1150,7 +1150,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 OutlinedTextField(
                                     value = input, onValueChange = { input = it },
                                     modifier = Modifier.weight(1f),
-                                    placeholder = { Text("Ask anything", color = Color(0xFF8994A4)) },
+                                    placeholder = { Text("Ask anything", color = Color(0xFF91AFC3)) },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                                     colors = OutlinedTextFieldDefaults.colors(
@@ -2311,7 +2311,7 @@ private fun LanguageChip(label: String, tag: String, selected: String, onSelect:
 @Composable
 private fun CoreMetric(label: String, value: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 2.dp)) {
-        Text(label, color = Color(0xFF687487), fontSize = 8.sp, fontWeight = FontWeight.Medium)
+        Text(label, color = Color(0xFF91AFC3), fontSize = 8.sp, fontWeight = FontWeight.Medium)
         Text(value, color = Color(0xFF253247), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
     }
 }
