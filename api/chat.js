@@ -62,7 +62,7 @@ function dedupeSearchResults(items) {
   const seenTitles = new Set();
   return items.filter((item) => {
     const url = normalizeSourceUrl(item.url);
-    const titleKey = String(item.title || "").toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
+    const titleKey = String(item.title || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
     if (!url || seenUrls.has(url) || (titleKey && seenTitles.has(titleKey))) return false;
     seenUrls.add(url);
     if (titleKey) seenTitles.add(titleKey);
