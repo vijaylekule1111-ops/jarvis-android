@@ -112,7 +112,9 @@ function dedupeSearchResults(items) {
 
 function isMaharashtraPoliticalStory(item) {
   const text = `${item.title || ""} ${item.excerpt || ""}`.toLowerCase();
-  return /assembly|legislature|minister|chief minister|cabinet|government|election|politic|bjp|congress|ncp|shiv sena|vidhan|राजकीय|राजकारण|विधानसभा|विधानपरिषद|मंत्री|मुख्यमंत्री|उपमुख्यमंत्री|सरकार|निवडणूक|मतदान|अधिवेशन|विधेयक|ठराव|शासन|महापालिका|नगरपालिका|जिल्हा परिषद/.test(text);
+  const entertainmentOrSports = /bollywood|film|movie|actor|actress|box office|cricket|ipl|football|match result|celebrity|चित्रपट|मनोरंजन|अभिनेता|अभिनेत्री|क्रिकेट|खेळ/.test(text);
+  if (entertainmentOrSports) return false;
+  return /assembly|legislature|minister|chief minister|deputy chief minister|cabinet|government|election|politic|bjp|congress|ncp|shiv sena|mns|vidhan|mla|mp |legislator|ruling party|opposition|राजकीय|राजकारण|विधानसभा|विधानपरिषद|मंत्री|मुख्यमंत्री|उपमुख्यमंत्री|सरकार|निवडणूक|मतदान|अधिवेशन|विधेयक|ठराव|शासन|महापालिका|नगरपालिका|जिल्हा परिषद|आमदार|खासदार|पक्ष|विरोधक|सत्ताधारी/.test(text);
 }
 
 function formatVerifiedSources(results) {
@@ -264,56 +266,92 @@ export default async function handler(req, res) {
   async function fetchLiveSearch() {
     if (!process.env.SERPER_API_KEY) {
       console.error("Live search diagnostic:", JSON.stringify({ assistant, configured: false, topic: newsTopic ? "news" : "web" }));
-      return { provider: null, results: [], error: "SERPER_API_KEY is not configured" };
+      return { provider: null, results: [], error: "SERPER_API_KEY is not configured", reason: "missing_key" };
     }
 
-    try {
-      const endpoint = needsImageSearch
-        ? "https://google.serper.dev/images"
-        : newsTopic ? "https://google.serper.dev/news" : "https://google.serper.dev/search";
-      const searchQuery = maharashtraPoliticalNews
-        ? "Maharashtra political news today Maharashtra government assembly minister election latest updates"
-        : latestUserMessage.slice(0, 500);
+    const queries = maharashtraPoliticalNews
+      ? [
+          "Maharashtra political news latest assembly government ministers parties",
+          "Maharashtra politics news today state government opposition leaders"
+        ]
+      : [latestUserMessage.slice(0, 500)];
+    const attempts = [];
+    const collect = async (endpoint, query, hl = "en") => {
       const response = await fetch(endpoint, {
         method: "POST",
         headers: {
           "X-API-KEY": process.env.SERPER_API_KEY,
           "Content-Type": "application/json"
         },
-        body: JSON.stringify({
-          q: searchQuery,
-          gl: "in",
-          hl: "mr",
-          num: 20,
-          ...(newsTopic ? { tbs: "qdr:d" } : {})
-        })
+        body: JSON.stringify({ q: query, gl: "in", hl, num: 20 })
       });
-
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        console.error("Serper search failed:", response.status);
-        return { provider: null, results: [], error: `Serper HTTP ${response.status}` };
+      attempts.push({ endpoint: endpoint.endsWith("/news") ? "news" : "web", status: response.status,
+        count: Array.isArray(data.news) ? data.news.length : Array.isArray(data.organic) ? data.organic.length : 0 });
+      if (!response.ok) return { error: `Serper HTTP ${response.status}`, items: [] };
+      const items = endpoint.endsWith("/news") ? data.news : data.organic;
+      return { items: Array.isArray(items) ? items : [] };
+    };
+
+    try {
+      let candidates = [];
+      let lastError = "";
+      if (needsImageSearch) {
+        const response = await fetch("https://google.serper.dev/images", {
+          method: "POST",
+          headers: { "X-API-KEY": process.env.SERPER_API_KEY, "Content-Type": "application/json" },
+          body: JSON.stringify({ q: latestUserMessage.slice(0, 500), gl: "in", hl: "en", num: 20 })
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) return { provider: null, results: [], error: `Serper HTTP ${response.status}`, reason: "provider_error" };
+        candidates = Array.isArray(data.images) ? data.images : [];
+      } else if (newsTopic) {
+        for (const query of queries) {
+          const result = await collect("https://google.serper.dev/news", query);
+          if (result.error) lastError = result.error;
+          candidates = result.items;
+          if (candidates.length) break;
+        }
+        // News endpoint can return an empty set for a narrow query. Fall back to
+        // ordinary Google results, while keeping the same source verification.
+        if (!candidates.length && maharashtraPoliticalNews) {
+          const result = await collect("https://google.serper.dev/search", queries[0]);
+          if (result.error) lastError = result.error;
+          candidates = result.items;
+        }
+      } else {
+        const result = await collect("https://google.serper.dev/search", queries[0]);
+        if (result.error) lastError = result.error;
+        candidates = result.items;
       }
 
-      const items = needsImageSearch ? data.images : newsTopic ? data.news : data.organic;
-      let results = (Array.isArray(items) ? items : []).map((item) => ({
+      let results = candidates.map((item) => ({
         provider: "Serper",
         title: String(item.title || "Source").slice(0, 180),
         url: String(item.link || item.imageUrl || "").slice(0, 500),
         imageUrl: needsImageSearch ? String(item.imageUrl || "").slice(0, 500) : "",
-        publisher: String(item.source || item.publisher || "").slice(0, 100),
-        published: String(item.date || "").slice(0, 100),
+        publisher: String(item.source || item.publisher || item.domain || "").slice(0, 100),
+        published: String(item.date || item.datePublished || "").slice(0, 100),
         excerpt: String(item.snippet || item.description || "").slice(0, 900)
       })).filter((item) => normalizeSourceUrl(item.url));
+      const beforeDedupe = results.length;
       results = dedupeSearchResults(results);
+      const afterDedupe = results.length;
       if (maharashtraPoliticalNews) results = results.filter(isMaharashtraPoliticalStory);
+      const afterRelevance = results.length;
       results = results.slice(0, 5);
 
-      console.info("Live search diagnostic:", JSON.stringify({ assistant, configured: true, topic: newsTopic ? "news" : "web", httpStatus: response.status, resultCount: results.length }));
-      return { provider: results.length ? "Serper" : null, results };
+      console.info("Live search diagnostic:", JSON.stringify({
+        assistant, configured: true, topic: newsTopic ? "news" : "web",
+        attempts, candidates: beforeDedupe, afterDedupe, afterRelevance, returned: results.length
+      }));
+      if (results.length) return { provider: "Serper", results, attempts };
+      if (lastError) return { provider: null, results: [], error: lastError, reason: "provider_error", attempts };
+      if (!candidates.length) return { provider: null, results: [], reason: "provider_empty", attempts };
+      return { provider: null, results: [], reason: "filtered_out", attempts, candidateCount: candidates.length };
     } catch (error) {
       console.error("Serper network error:", error?.message || error);
-      return { provider: null, results: [], error: "Serper network error" };
+      return { provider: null, results: [], error: "Serper network error", reason: "network_error" };
     }
   }
 
@@ -326,7 +364,22 @@ export default async function handler(req, res) {
       // This prevents the language model from inventing names, dates, events,
       // duplicate source appendices, or links that were not in the search data.
       if (maharashtraPoliticalNews) {
-        return res.status(200).json({ reply: formatVerifiedSources(searchResultsForReply) });
+        if (searchResultsForReply.length) {
+          return res.status(200).json({ reply: formatVerifiedSources(searchResultsForReply) });
+        }
+        const diagnostic = search.reason === "missing_key"
+          ? "Serper API Key सेट केलेली नाही."
+          : search.reason === "provider_error"
+            ? "Live Search सेवेकडून त्रुटी आली. Vercel मधील SERPER_API_KEY आणि Serper API प्रतिसाद तपासणे आवश्यक आहे."
+            : search.reason === "network_error"
+              ? "Live Search सेवेशी नेटवर्क कनेक्शन झाले नाही."
+              : search.reason === "filtered_out"
+                ? "शोध सेवा बातम्या परत करत आहे; मात्र राजकीय-संबंधित फिल्टरमधून त्या वगळल्या जात आहेत. फिल्टर तपासणे आवश्यक आहे."
+                : "शोध सेवा प्रतिसाद देत आहे; मात्र महाराष्ट्रातील राजकीय बातम्यांचे परिणाम रिकामे आहेत. पर्यायी शोधही वापरून पाहिला.";
+        return res.status(200).json({
+          reply: `महाराष्ट्रातील राजकीय बातम्या सध्या पडताळता आल्या नाहीत. कारण: ${diagnostic} अप्रमाणित बातम्या दिलेल्या नाहीत.`,
+          search_diagnostic: { reason: search.reason || "unknown", attempts: search.attempts || [] }
+        });
       }
       if (search.results.length) {
         const sourceText = search.results.map((item, index) =>
