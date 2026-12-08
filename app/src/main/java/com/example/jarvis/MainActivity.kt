@@ -217,7 +217,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 val fine = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
                 val coarse = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
                 if (!fine && !coarse) {
-                    locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                    Toast.makeText(this@MainActivity, "Nearby search साठी Location permission आवश्यक आहे.", Toast.LENGTH_LONG).show()
                     return
                 }
                 try {
@@ -1189,7 +1189,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 Text("CAMERA", fontSize = 10.sp)
                             }
                         }
-                        OutlinedButton(onClick = { openNearbyPlaces() }, modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(onClick = {
+                            val fine = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                            val coarse = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                            if (fine || coarse) openNearbyPlaces()
+                            else locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                        }, modifier = Modifier.fillMaxWidth()) {
                             Text("NEAR MY LOCATION", fontSize = 11.sp)
                         }
                         Spacer(Modifier.height(12.dp))
