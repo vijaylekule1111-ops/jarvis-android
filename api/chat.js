@@ -167,9 +167,10 @@ export default async function handler(req, res) {
   }
 
   const latestUserMessage = [...messages].reverse().find((item) => item?.role === "user")?.content || "";
-  const needsFreshSearch = /\b(latest|today|current|currently|breaking|recent|news|politic(?:s|al)|election|current affairs|this week|right now|as of today|newest|update)\b/i.test(latestUserMessage) ||
-    /(?:कोण\s+(?:आहेत|आहे|होते)|कोण\s+आहे|माहिती\s+(?:द्या|सांगा|हवी|पाहिजे)|परिचय\s+(?:द्या|सांगा)|चरित्र|इतिहास|कधी\s+(?:झाले|झाली|झाला)|काय\s+आहे|किती\s+आहे|कोणते\s+आहे)/u.test(latestUserMessage) ||
-    /\b(who is|who was|tell me about|information about|biography of|profile of|what is|when did|how many)\b/i.test(latestUserMessage);
+  const isCasualOrControl = /^(hi|hello|hey|thanks|thank you|ok|okay|नमस्कार|धन्यवाद|ठीक आहे|हो|नाही)[.!?\\s]*$/iu.test(latestUserMessage.trim());
+  // Search all substantive questions, not only queries containing "latest/news".
+  // This helps ground stable factual, biographical, and technical answers in current sources.
+  const needsFreshSearch = latestUserMessage.trim().length >= 12 && !isCasualOrControl;
   const newsTopic = /\b(news|politic(?:s|al)|election|current affairs|breaking|headlines)\b/i.test(latestUserMessage) ||
     /राजकारण|निवडणूक|बातम्या|मुख्यमंत्री|मंत्री|आमदार|खासदार/u.test(latestUserMessage);
 
