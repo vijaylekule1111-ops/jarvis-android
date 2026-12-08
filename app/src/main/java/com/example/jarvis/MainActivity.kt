@@ -1925,6 +1925,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             Regex("^(?:find|search|show|get) (?:the )?(?:contact )?(.+?) in (?:my )?contacts$", RegexOption.IGNORE_CASE),
             Regex("^(?:search|find) (?:my )?contacts for (.+)$", RegexOption.IGNORE_CASE),
             Regex("^(?:show me )?(?:the )?(?:phone )?number (?:for|of) (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^(?:show me )(.+?)(?:'s)? (?:phone )?number$", RegexOption.IGNORE_CASE),
             Regex("^(?:what is|what's) (.+?)(?:'s)? (?:phone )?number$", RegexOption.IGNORE_CASE),
             Regex("^(?:find|search|show|get) contact (.+)$", RegexOption.IGNORE_CASE),
             Regex("^(?:find|search|show|get) (.+?) contact$", RegexOption.IGNORE_CASE),
