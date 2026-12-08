@@ -1128,7 +1128,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     ) {
                         Spacer(Modifier.height(14.dp))
                         val assistantTitle = when (BuildConfig.FLAVOR) { "ultron" -> "U.L.T.R.O.N."; "maya" -> "M.A.Y.A."; "bijli" -> "B.I.J.L.I."; else -> "J.A.R.V.I.S." }
-                        val assistantColor = when (BuildConfig.FLAVOR) { "ultron" -> Color(0xFFFF4545); "maya" -> Color(0xFFFF79B7); "bijli" -> Color(0xFFFFC857); else -> Cyan }
+                        val assistantColor = when (BuildConfig.FLAVOR) { "ultron" -> Color(0xFFFF4545); "maya" -> Color(0xFFFF8A35); "bijli" -> Color(0xFFFFC857); else -> Cyan }
                         Text(assistantTitle, color = assistantColor, fontSize = 28.sp,
                             fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
                         Image(painter = painterResource(R.drawable.ic_assistant_launcher),
@@ -1330,6 +1330,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Spacer(Modifier.height(16.dp))
                         Text(if (BuildConfig.FLAVOR == "ultron") { if (isLoading) "ULTRON • PROCESSING" else "ULTRON • COMMAND SYSTEM" } else { if (isLoading) "JARVIS AI • PROCESSING" else "JARVIS AI • SECURE CLOUD CONNECTION" }, color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
                     }
+                    PersistentHudFrame(BuildConfig.FLAVOR)
                     }
                 }
             }
@@ -2715,6 +2716,57 @@ private fun EnergyBackdrop(flavor: String) {
                 drawLine(core.copy(alpha = 0.10f), Offset(x, 0f), Offset(c.x + (x - c.x) * 0.15f, c.y), strokeWidth = 1.dp.toPx())
             }
         }
+    }
+}
+
+@Composable
+private fun PersistentHudFrame(flavor: String) {
+    val accent = when (flavor) {
+        "ultron" -> Color(0xFFFF334D)
+        "maya" -> Color(0xFFFF6A2A)
+        "bijli" -> Color(0xFFFFC857)
+        else -> Color(0xFF45D7FF)
+    }
+    val secondary = when (flavor) {
+        "maya" -> Color(0xFFFFB347)
+        "bijli" -> Color(0xFF9B72FF)
+        "ultron" -> Color(0xFFFF8793)
+        else -> Color(0xFF9CEBFF)
+    }
+    val pulseTransition = rememberInfiniteTransition(label = "persistent-hud-frame")
+    val pulse by pulseTransition.animateFloat(
+        initialValue = 0.42f,
+        targetValue = 0.92f,
+        animationSpec = infiniteRepeatable(tween(1500), RepeatMode.Reverse),
+        label = "frame-pulse"
+    )
+    Canvas(Modifier.fillMaxSize()) {
+        val inset = 7.dp.toPx()
+        val arm = 25.dp.toPx()
+        val stroke = 1.35.dp.toPx()
+        val w = size.width
+        val h = size.height
+        val bright = accent.copy(alpha = pulse * 0.52f)
+        val dim = secondary.copy(alpha = 0.24f)
+        // Persistent corner brackets frame the app while the conversation scrolls.
+        drawLine(bright, Offset(inset, inset + arm), Offset(inset, inset), strokeWidth = stroke)
+        drawLine(bright, Offset(inset, inset), Offset(inset + arm, inset), strokeWidth = stroke)
+        drawLine(bright, Offset(w - inset - arm, inset), Offset(w - inset, inset), strokeWidth = stroke)
+        drawLine(bright, Offset(w - inset, inset), Offset(w - inset, inset + arm), strokeWidth = stroke)
+        drawLine(bright, Offset(inset, h - inset - arm), Offset(inset, h - inset), strokeWidth = stroke)
+        drawLine(bright, Offset(inset, h - inset), Offset(inset + arm, h - inset), strokeWidth = stroke)
+        drawLine(bright, Offset(w - inset - arm, h - inset), Offset(w - inset, h - inset), strokeWidth = stroke)
+        drawLine(bright, Offset(w - inset, h - inset - arm), Offset(w - inset, h - inset), strokeWidth = stroke)
+        for (i in 1..5) {
+            val y = h * (i / 6f)
+            val tick = if (i == 3) 12.dp.toPx() else 6.dp.toPx()
+            drawLine(dim, Offset(inset, y), Offset(inset + tick, y), strokeWidth = 1.dp.toPx())
+            drawLine(dim, Offset(w - inset - tick, y), Offset(w - inset, y), strokeWidth = 1.dp.toPx())
+        }
+        drawCircle(bright, 2.2.dp.toPx(), Offset(inset + arm + 5.dp.toPx(), inset + 1.dp.toPx()))
+        drawCircle(bright, 2.2.dp.toPx(), Offset(w - inset - arm - 5.dp.toPx(), inset + 1.dp.toPx()))
+        drawLine(dim, Offset(inset + arm + 14.dp.toPx(), inset), Offset(w - inset - arm - 14.dp.toPx(), inset), strokeWidth = 0.8.dp.toPx())
+        drawLine(dim, Offset(inset + arm + 14.dp.toPx(), h - inset), Offset(w - inset - arm - 14.dp.toPx(), h - inset), strokeWidth = 0.8.dp.toPx())
     }
 }
 
