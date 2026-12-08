@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.location.LocationManager
 import android.net.Uri
 import android.provider.MediaStore
 import android.content.pm.PackageManager
@@ -27,6 +28,7 @@ import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -185,6 +187,41 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         if (BuildConfig.FLAVOR == "jarvis") offlineQwen = OfflineQwenEngine(this)
 
         setContent {
+            val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                if (uri != null) {
+                    messages = messages + ("SYSTEM" to "प्रतिमा निवडली आहे. प्रतिमा-आधारित AI विश्लेषणासाठी सर्व्हरमध्ये image upload जोडणे आवश्यक आहे.")
+                    status = "IMAGE SELECTED"
+                    Toast.makeText(this@MainActivity, "प्रतिमा निवडली.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            fun openNearbyPlaces() {
+                val fine = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                val coarse = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                if (!fine && !coarse) {
+                    locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                    return
+                }
+                try {
+                    val manager = getSystemService(LOCATION_SERVICE) as LocationManager
+                    val location = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+                        .asSequence().filter { manager.isProviderEnabled(it) }
+                        .mapNotNull { provider -> try { manager.getLastKnownLocation(provider) } catch (_: SecurityException) { null } }
+                        .maxByOrNull { it.time }
+                    if (location == null) {
+                        Toast.makeText(this@MainActivity, "सध्याचे स्थान उपलब्ध नाही. Location चालू करून पुन्हा प्रयत्न करा.", Toast.LENGTH_LONG).show()
+                        return
+                    }
+                    val uri = Uri.parse("geo:${location.latitude},${location.longitude}?q=${location.latitude},${location.longitude}(Nearby%20places)")
+                    startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    status = "NEARBY PLACES OPENED"
+                } catch (e: Exception) {
+                    Toast.makeText(this@MainActivity, "Maps उघडता आले नाहीत: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+            val locationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+                if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true || grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true) openNearbyPlaces()
+                else Toast.makeText(this@MainActivity, "Nearby places साठी Location permission आवश्यक आहे.", Toast.LENGTH_LONG).show()
+            }
             var language by remember { mutableStateOf("en-IN") }
             var input by remember { mutableStateOf("") }
             var reactorOutput by remember { mutableStateOf(78f) }
@@ -1014,18 +1051,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Text(when (BuildConfig.FLAVOR) { "ultron" -> "AUTONOMOUS COMMAND INTERFACE"; "maya" -> "MAYA PERSONAL ASSISTANT"; "bijli" -> "BIJLI PERSONAL ASSISTANT"; else -> "PERSONAL AI INTERFACE" }, color = Muted, fontSize = 10.sp,
                             letterSpacing = 3.sp)
                         Spacer(Modifier.height(24.dp))
-                        Reactor(BuildConfig.FLAVOR, reactorOutput)
+                        Reactor(BuildConfig.FLAVOR, 78f)
                         Spacer(Modifier.height(12.dp))
-                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xCC071526)), shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.55f))) {
-                            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text("REACTOR OUTPUT", color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                                    Text("${reactorOutput.toInt()}%", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                }
-                                Slider(value = reactorOutput, onValueChange = { reactorOutput = it }, valueRange = 20f..100f)
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("LOW POWER", color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
-                                    Text(when (BuildConfig.FLAVOR) { "ultron" -> "FLASH CORE"; "maya" -> "AGNI CORE"; "bijli" -> "VOLT CORE"; else -> "THUNDER CORE" }, color = accent, fontSize = 9.sp, letterSpacing = 1.sp)
+                        Text(when (BuildConfig.FLAVOR) { "ultron" -> "FLASH CORE"; "maya" -> "AGNI CORE"; "bijli" -> "VOLT CORE"; else -> "THUNDER CORE" }, color = accent, fontSize = 9.sp, letterSpacing = 1.sp)
                                     Text("MAX POWER", color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
                                 }
                             }
@@ -1141,6 +1169,21 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     ) == PackageManager.PERMISSION_GRANTED) launchSpeech()
                                 else micPermission.launch(Manifest.permission.RECORD_AUDIO)
                             }, modifier = Modifier.weight(1f)) { Text(if (BuildConfig.FLAVOR == "ultron") "🎙 COMMAND" else "🎙 SPEAK") }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { galleryPicker.launch("image/*") }, modifier = Modifier.weight(1f)) {
+                                Text("SCAN IMAGE • GALLERY", fontSize = 10.sp)
+                            }
+                            OutlinedButton(onClick = {
+                                try { startActivity(Intent(MediaStore.ACTION_IMAGE_CAPTURE)) }
+                                catch (_: Exception) { Toast.makeText(this@MainActivity, "Camera app उपलब्ध नाही.", Toast.LENGTH_LONG).show() }
+                            }, modifier = Modifier.weight(1f)) {
+                                Text("CAMERA", fontSize = 10.sp)
+                            }
+                        }
+                        OutlinedButton(onClick = { openNearbyPlaces() }, modifier = Modifier.fillMaxWidth()) {
+                            Text("NEAR MY LOCATION", fontSize = 11.sp)
                         }
                         Spacer(Modifier.height(12.dp))
                         if (BuildConfig.FLAVOR != "ultron") {
