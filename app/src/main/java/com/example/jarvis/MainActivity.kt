@@ -185,7 +185,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         if (BuildConfig.FLAVOR == "jarvis") offlineQwen = OfflineQwenEngine(this)
 
         setContent {
-            var language by remember { mutableStateOf("en-IN") }
+            var language by remember { mutableStateOf("mr-IN") }
             var input by remember { mutableStateOf("") }
             var status by remember { mutableStateOf("SYSTEM STANDBY") }
             var isLoading by remember { mutableStateOf(false) }
