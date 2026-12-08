@@ -2397,7 +2397,7 @@ private fun MatrixRain(flavor: String, isProcessing: Boolean = false) {
             alpha = 22
             strokeWidth = 1.2.dp.toPx()
         }
-        native.drawLine(0f, scanY, size.width,, scanY, scanPaint)
+        native.drawLine(0f, scanY, size.width, scanY, scanPaint)
         if (isProcessing) {
             scanPaint.alpha = 58
             scanPaint.strokeWidth = 2.2.dp.toPx()
