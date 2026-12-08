@@ -101,7 +101,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var startupAudioTrack: AudioTrack? = null
-    private var languageTag = "en-IN"
+    private var languageTag = "mr-IN"
     private var onVoiceResult: ((String) -> Unit)? = null
     private var pendingContactsPermissionAction: (() -> Unit)? = null
 
@@ -1055,10 +1055,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         }
                         Spacer(Modifier.height(8.dp))
                         Text(when (BuildConfig.FLAVOR) { "ultron" -> "ULTRON IS ONLINE"; "maya" -> "MAYA CORE ONLINE"; "bijli" -> "BIJLI CORE ONLINE"; else -> "JARVIS CORE ONLINE" },
-                            color = Color(0xFF243247), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            color = Color(0xFFEAF6FF), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                         Text(status, color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp)
                         Spacer(Modifier.height(14.dp))
-                        Text("VOICE LANGUAGE", color = Color(0xFF596579), fontSize = 11.sp)
+                        Text("VOICE LANGUAGE", color = Color(0xFF91AFC3), fontSize = 11.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             LanguageChip("English", "en-IN", language) { language = it }
                             LanguageChip("हिन्दी", "hi-IN", language) { language = it }
@@ -2312,7 +2312,7 @@ private fun LanguageChip(label: String, tag: String, selected: String, onSelect:
 private fun CoreMetric(label: String, value: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 2.dp)) {
         Text(label, color = Color(0xFF91AFC3), fontSize = 8.sp, fontWeight = FontWeight.Medium)
-        Text(value, color = Color(0xFF253247), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+        Text(value, color = Color(0xFFEAF6FF), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
