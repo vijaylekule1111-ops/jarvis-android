@@ -171,8 +171,11 @@ export default async function handler(req, res) {
   // Search all substantive questions, not only queries containing "latest/news".
   // This helps ground stable factual, biographical, and technical answers in current sources.
   const needsFreshSearch = latestUserMessage.trim().length >= 12 && !isCasualOrControl;
-  const newsTopic = /\b(news|politic(?:s|al)|election|current affairs|breaking|headlines)\b/i.test(latestUserMessage) ||
-    /राजकारण|निवडणूक|बातम्या|मुख्यमंत्री|मंत्री|आमदार|खासदार/u.test(latestUserMessage);
+  const newsTopic = /\b(news|politic(?:s|al)|election|current affairs|breaking|headlines|recent updates?|latest updates?|top stories|today'?s news)\b/i.test(latestUserMessage) ||
+    /राजकारण|निवडणूक|बातम्या|मुख्यमंत्री|मंत्री|आमदार|खासदार|ताज्या? बातम्या|आजच्या बातम्या|अलीकडील बातम्या|ताज्या? घडामोडी|चालू घडामोडी|आजच्या घडामोडी|बातमी|वार्ता|ताज्या? अपडेट्स/u.test(latestUserMessage) ||
+    /\b(latest|recent|today|this week)\b.{0,35}\b(news|updates?|headlines|stories)\b/i.test(latestUserMessage) ||
+    /\b(news|updates?|headlines|stories)\b.{0,35}\b(latest|recent|today|this week)\b/i.test(latestUserMessage) ||
+    /\b(taza|taaza|aaj ki|haal ki|samachar|khabar)\b/i.test(latestUserMessage);
 
   async function fetchLiveSearch() {
     if (!process.env.SERPER_API_KEY) {
@@ -195,9 +198,11 @@ export default async function handler(req, res) {
           gl: "in",
           hl: "en",
           num: 5,
-          ...(newsTopic && /\b(today|breaking|right now|latest)\b/i.test(latestUserMessage)
+          ...(newsTopic && /\b(today|right now|breaking|आज|आजच्या|aaj ki)\b/i.test(latestUserMessage)
             ? { tbs: "qdr:d" }
-            : {})
+            : newsTopic && /\b(recent|this week|last week|अलीकडील|गेल्या आठवड्यात)\b/i.test(latestUserMessage)
+              ? { tbs: "qdr:w" }
+              : {})
         })
       });
 
