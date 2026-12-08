@@ -200,10 +200,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 Toast.makeText(this@MainActivity, "प्रतिमेतील मजकूर तपासत आहे...", Toast.LENGTH_SHORT).show()
                 textRecognizer.process(image).addOnSuccessListener { result ->
                     val extracted = result.text.trim()
-                    if (extracted.isNotEmpty()) {
-                        input = "या प्रतिमेतील मजकूर समजावून सांगा आणि उपलब्ध तथ्य तपासा: $extracted"
-                        status = "IMAGE TEXT READY • TAP SEND"
-                    } else Toast.makeText(this@MainActivity, "प्रतिमेत वाचता येणारा मजकूर सापडला नाही.", Toast.LENGTH_LONG).show()
+                    val readableCount = extracted.count { it.isLetterOrDigit() || it.isWhitespace() || it in ".,:;!?()/%-+" }
+                    val readableRatio = if (extracted.isEmpty()) 0.0 else readableCount.toDouble() / extracted.length.toDouble()
+                    if (extracted.length >= 3 && readableRatio >= 0.72) {
+                        input = "या प्रतिमेतील OCR मजकूर समजावून सांगा. OCR मध्ये चुका असू शकतात; अस्पष्ट मजकूरावरून व्यक्ती, औषध किंवा महत्त्वाचे तथ्य गृहीत धरू नका. मजकूर: $extracted"
+                        status = "OCR TEXT READY • VERIFY BEFORE SEND"
+                    } else {
+                        Toast.makeText(this@MainActivity, "प्रतिमेतील मजकूर स्पष्ट वाचता आला नाही. कृपया स्वच्छ फोटो घ्या.", Toast.LENGTH_LONG).show()
+                        status = "IMAGE OCR • LOW CONFIDENCE"
+                    }
                 }.addOnFailureListener { error ->
                     Toast.makeText(this@MainActivity, "Image scan failed: ${error.message}", Toast.LENGTH_LONG).show()
                 }
@@ -235,8 +240,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     } else {
                         val location = manager.getLastKnownLocation(provider)
                         if (location != null) {
-                            input = "Find popular places and services near coordinates ${location.latitude}, ${location.longitude}. Use live web search and answer in Marathi with source links."
-                            status = "LOCATION FOUND • TAP SEND"
+                            val ageMinutes = ((System.currentTimeMillis() - location.time).coerceAtLeast(0L) / 60000L)
+                            input = "Find popular places and services near coordinates ${location.latitude}, ${location.longitude}. Location fix age: $ageMinutes minutes; accuracy: ${location.accuracy} metres. Use live web search, disclose if the fix is older than 15 minutes, and provide verified names, addresses and source links in Marathi."
+                            status = if (ageMinutes > 15L) "LAST LOCATION • MAY BE STALE" else "LOCATION FOUND • TAP SEND"
                         } else Toast.makeText(this@MainActivity, "GPS location उपलब्ध नाही.", Toast.LENGTH_LONG).show()
                     }
                 } catch (e: Exception) {
