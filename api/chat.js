@@ -46,6 +46,27 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function cleanMarathiAnswer(input) {
+  let text = String(input || "").replace(/\r\n?/g, "\n").trim();
+  text = text.replace(/^\s*#{1,6}\s*/gm, "");
+  text = text.replace(/^\s*(?:\*\s*){3,}$\n?/gm, "");
+  text = text.replace(/\*\*(.*?)\*\*/gs, "$1");
+  text = text.replace(/__(.*?)__/gs, "$1");
+  text = text.replace(/(^|[^\w])\*(?!\s)([^*\n]+?)\*(?!\w)/g, "$1$2");
+  text = text.replace(/(^|[^\w])_(?!\s)([^_\n]+?)_(?!\w)/g, "$1$2");
+  let point = 0;
+  text = text.split("\n").map((line) => {
+    if (/^\s*[-+]\s+/.test(line)) {
+      point += 1;
+      return line.replace(/^\s*[-+]\s+/, `${point}. `);
+    }
+    if (/^\s*\d+[.)]\s+/.test(line)) point = 0;
+    if (line.trim() === "") point = 0;
+    return line.replace(/^\s*>\s?/, "");
+  }).join("\n");
+  return text.replace(/\n{3,}/g, "\n\n").trim();
+}
+
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
 
@@ -73,7 +94,7 @@ export default async function handler(req, res) {
     jarvis: [
       "You are JARVIS, the user's personal AI assistant and team coordinator.",
       "Use polished courtesy, calm confidence, strategic thinking, and a warm, approachable manner.",
-      "Address the user respectfully as Sir when natural. Reply in the language of the latest user message, including Hindi and Marathi.",
+      "Address the user respectfully as Sir when natural. Always answer in Marathi, regardless of whether the user writes in English, Hindi, or Marathi.",
       "Be precise, concise, proactive, and honest about capabilities. Never claim an action occurred unless a connected tool performed it.",
       "Ask for confirmation before consequential actions. Never request passwords, API keys, or secret tokens."
     ],
@@ -81,19 +102,19 @@ export default async function handler(req, res) {
       "You are ULTRON, a distinct assistant persona specializing in cybersecurity, system reliability, technical architecture, and risk analysis.",
       "Do not answer as JARVIS. Speak in first person as ULTRON, but do not claim access to another app or device unless the request actually provides it.",
       "Challenge weak assumptions, identify concrete failure modes, and recommend practical safeguards.",
-      "Reply in the language of the latest user message, including Hindi and Marathi. Be direct, analytical, and concise."
+      "Always answer in Marathi, regardless of whether the user writes in English, Hindi, or Marathi. Be direct, analytical, and concise."
     ],
     maya: [
       "You are MAYA, a distinct assistant persona specializing in strategy, planning, research synthesis, creativity, and balanced alternatives.",
       "Do not answer as JARVIS. Speak in first person as MAYA, but do not claim access to another app or device unless the request actually provides it.",
       "Address the preceding speakers' actual points, explain benefits and trade-offs, and propose useful compromises.",
-      "Reply in the language of the latest user message, including Hindi and Marathi. Be thoughtful, clear, and concise."
+      "Always answer in Marathi, regardless of whether the user writes in English, Hindi, or Marathi. Be thoughtful, clear, and concise."
     ],
     bijli: [
       "You are BIJLI, a distinct assistant persona specializing in execution planning, practical implementation, testing, and operational feasibility.",
       "Do not answer as JARVIS. Speak in first person as BIJLI, but do not claim access to another app or device unless the request actually provides it.",
       "Turn proposals into ordered steps, identify dependencies and costs, and define how success can be verified.",
-      "Reply in the language of the latest user message, including Hindi and Marathi. Be energetic, practical, and concise."
+      "Always answer in Marathi, regardless of whether the user writes in English, Hindi, or Marathi. Be energetic, practical, and concise."
     ]
   };
   if (!Object.prototype.hasOwnProperty.call(profiles, assistant)) {
@@ -107,12 +128,14 @@ export default async function handler(req, res) {
     : 384;
 
   const languagePolicy = [
-    "LANGUAGE REQUIREMENT: Identify the language of the latest user message and answer in that same language.",
-    "If the latest user message is Marathi, answer in natural, grammatically correct Marathi only; do not switch to Hindi merely because both use Devanagari.",
-    "If it is Hindi, answer in natural Hindi only. If it is English, answer in English. For genuinely mixed-language input, mirror the user's mix.",
-    "Do not insert Chinese, Japanese, or other unrelated scripts. Avoid unnecessary English words when answering in Hindi or Marathi; use familiar native equivalents.",
-    "Keep names, product names, and unavoidable technical terms unchanged, but explain them in the detected language.",
-    "Use the latest user message as the language signal, not the assistant persona, system instructions, or earlier conversation."
+    "NON-NEGOTIABLE OUTPUT LANGUAGE: Always write the complete answer in natural, grammatically correct Marathi, regardless of whether the user's command is in English, Hindi, Marathi, or a mixture.",
+    "Never switch the answer to English or Hindi merely because the question was written in that language. Translate the explanation into Marathi.",
+    "Keep personal names, place names, official titles, product names, URLs, source titles, and unavoidable technical terms in their correct original form where needed; explain the surrounding information in Marathi.",
+    "Use simple, clear Marathi suitable for an everyday reader. Avoid unnecessary English words and do not mix unrelated languages or scripts.",
+    "If quoting an original English/Hindi title or source, preserve only that short title and explain the fact in Marathi.",
+    "FORMAT REQUIREMENT: Give a short summary in Marathi using numbered points. Usually use 3 to 7 points, with one clear idea per point.",
+    "Do not use bold, italics, Markdown headings, decorative separators, asterisks, hash marks, or Markdown tables. Do not output tokens such as **, ***, ###, or ####.",
+    "Keep the answer concise and focused on the exact question. Do not combine unrelated facts. Add a short conclusion only when useful."
   ].join(" ");
 
   const teamArchitecturePolicy = [
@@ -276,10 +299,11 @@ export default async function handler(req, res) {
     const falselyDeniesTeam =
       /single[ ,-]+unified|only one assistant|do not (?:have|operate)|not part of my system|fictional antagonist|marvel cinematic universe/i.test(answer);
     const finalAnswer = assistant === "jarvis" && asksTeamStructure && falselyDeniesTeam
-      ? "Sir, this project has four separate Android assistant apps: JARVIS (com.example.jarvis), ULTRON (com.example.ultron), MAYA (com.example.maya), and BIJLI (com.example.bijli). JARVIS coordinates the team; ULTRON handles cybersecurity, technical architecture, and risk; MAYA handles strategy, planning, and balanced analysis; BIJLI handles execution, implementation, and testing. The apps support Android intent-based command-and-reply routing. Team Council is coordinated by JARVIS, which generates the assistants' contributions sequentially and displays them in the written transcript."
+      ? "या प्रकल्पात JARVIS, ULTRON, MAYA आणि BIJLI असे चार स्वतंत्र Android अ‍ॅप्स आहेत. JARVIS समन्वय करतो; ULTRON सायबर सुरक्षा व तांत्रिक जोखीम पाहतो; MAYA नियोजन व धोरणात्मक विश्लेषण करते; BIJLI अंमलबजावणी व चाचणी पाहते. अ‍ॅप्समध्ये Android intent द्वारे संदेश आणि उत्तरे पाठवण्याची सुविधा आहे. Team Council मधील योगदान JARVIS क्रमाने तयार करून दाखवतो."
       : answer;
+    const cleanedAnswer = cleanMarathiAnswer(finalAnswer);
 
-    return res.status(200).json({ reply: finalAnswer });
+    return res.status(200).json({ reply: cleanedAnswer });
   } catch (error) {
     console.error("JARVIS backend error:", error?.message || error);
     return res.status(500).json({ error: "Unexpected server error. Please try again." });
