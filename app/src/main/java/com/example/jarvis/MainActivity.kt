@@ -189,10 +189,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         setContent {
             val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
                 if (uri != null) {
-                    messages = messages + ("SYSTEM" to "प्रतिमा निवडली आहे. प्रतिमा-आधारित AI विश्लेषणासाठी सर्व्हरमध्ये image upload जोडणे आवश्यक आहे.")
-                    status = "IMAGE SELECTED"
-                    Toast.makeText(this@MainActivity, "प्रतिमा निवडली.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, "प्रतिमा निवडली. AI विश्लेषणासाठी image upload जोडणे बाकी आहे.", Toast.LENGTH_LONG).show()
                 }
+            }
+            val locationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+                if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true || grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true) {
+                    Toast.makeText(this@MainActivity, "Location permission मिळाली. पुन्हा NEAR MY LOCATION दाबा.", Toast.LENGTH_LONG).show()
+                } else Toast.makeText(this@MainActivity, "Nearby places साठी Location permission आवश्यक आहे.", Toast.LENGTH_LONG).show()
             }
             fun openNearbyPlaces() {
                 val fine = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -217,10 +220,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 } catch (e: Exception) {
                     Toast.makeText(this@MainActivity, "Maps उघडता आले नाहीत: ${e.message}", Toast.LENGTH_LONG).show()
                 }
-            }
-            val locationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-                if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true || grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true) openNearbyPlaces()
-                else Toast.makeText(this@MainActivity, "Nearby places साठी Location permission आवश्यक आहे.", Toast.LENGTH_LONG).show()
             }
             var language by remember { mutableStateOf("en-IN") }
             var input by remember { mutableStateOf("") }
