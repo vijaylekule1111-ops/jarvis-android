@@ -187,6 +187,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         setContent {
             var language by remember { mutableStateOf("en-IN") }
             var input by remember { mutableStateOf("") }
+            var reactorOutput by remember { mutableStateOf(78f) }
             var status by remember { mutableStateOf("SYSTEM STANDBY") }
             var isLoading by remember { mutableStateOf(false) }
             var skipAutoRouteOnce by remember { mutableStateOf(false) }
@@ -981,13 +982,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
             val accent = when (BuildConfig.FLAVOR) {
                 "maya" -> Color(0xFFFF7138)
-                "bijli" -> Color(0xFF58DFFF)
-                "ultron" -> Color(0xFFFF4545)
+                "bijli" -> Color(0xFFB58CFF)
+                "ultron" -> Color(0xFFFFD45C)
                 else -> Cyan
             }
             val screenBackground = when (BuildConfig.FLAVOR) {
                 "maya" -> Color(0xFF160704)
-                "bijli" -> Color(0xFF030A20)
+                "bijli" -> Color(0xFF100820)
+                "ultron" -> Color(0xFF151306)
                 else -> Navy
             }
             MaterialTheme(colorScheme = darkColorScheme(
@@ -1004,7 +1006,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     ) {
                         Spacer(Modifier.height(14.dp))
                         val assistantTitle = when (BuildConfig.FLAVOR) { "ultron" -> "U.L.T.R.O.N."; "maya" -> "M.A.Y.A."; "bijli" -> "B.I.J.L.I."; else -> "J.A.R.V.I.S." }
-                        val assistantColor = when (BuildConfig.FLAVOR) { "ultron" -> Color(0xFFFF4545); "maya" -> Color(0xFFFF79B7); "bijli" -> Color(0xFFFFC857); else -> Cyan }
+                        val assistantColor = when (BuildConfig.FLAVOR) { "ultron" -> Color(0xFFFFD45C); "maya" -> Color(0xFFFF7138); "bijli" -> Color(0xFFB58CFF); else -> Cyan }
                         Text(assistantTitle, color = assistantColor, fontSize = 28.sp,
                             fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
                         Image(painter = painterResource(R.drawable.ic_assistant_launcher),
@@ -1012,7 +1014,22 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Text(when (BuildConfig.FLAVOR) { "ultron" -> "AUTONOMOUS COMMAND INTERFACE"; "maya" -> "MAYA PERSONAL ASSISTANT"; "bijli" -> "BIJLI PERSONAL ASSISTANT"; else -> "PERSONAL AI INTERFACE" }, color = Muted, fontSize = 10.sp,
                             letterSpacing = 3.sp)
                         Spacer(Modifier.height(24.dp))
-                        Reactor(BuildConfig.FLAVOR)
+                        Reactor(BuildConfig.FLAVOR, reactorOutput)
+                        Spacer(Modifier.height(12.dp))
+                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xCC071526)), shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.55f))) {
+                            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text("REACTOR OUTPUT", color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                                    Text("${reactorOutput.toInt()}%", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Slider(value = reactorOutput, onValueChange = { reactorOutput = it }, valueRange = 20f..100f)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("LOW POWER", color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
+                                    Text(when (BuildConfig.FLAVOR) { "ultron" -> "FLASH CORE"; "maya" -> "AGNI CORE"; "bijli" -> "VOLT CORE"; else -> "THUNDER CORE" }, color = accent, fontSize = 9.sp, letterSpacing = 1.sp)
+                                    Text("MAX POWER", color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
+                                }
+                            }
+                        }
                         Text(when (BuildConfig.FLAVOR) { "ultron" -> "ULTRON IS ONLINE"; "maya" -> "HELLO, MY SWEET BOSS"; "bijli" -> "BIJLI IS HERE FOR YOU"; else -> "I AM ONLINE, BOSS" }, color = Color.White, fontSize = 17.sp)
                         Spacer(Modifier.height(5.dp))
                         Text(status, color = accent, fontSize = 11.sp, letterSpacing = 2.sp)
@@ -2269,9 +2286,9 @@ private fun LanguageChip(label: String, tag: String, selected: String, onSelect:
 @Composable
 private fun MatrixRain(flavor: String) {
     val matrixColor = when (flavor) {
-        "ultron" -> android.graphics.Color.rgb(255, 65, 75)
-        "maya" -> android.graphics.Color.rgb(255, 126, 174)
-        "bijli" -> android.graphics.Color.rgb(255, 200, 87)
+        "ultron" -> android.graphics.Color.rgb(255, 215, 92)
+        "maya" -> android.graphics.Color.rgb(255, 113, 56)
+        "bijli" -> android.graphics.Color.rgb(181, 140, 255)
         else -> android.graphics.Color.rgb(69, 215, 255)
     }
     val transition = rememberInfiniteTransition(label = "matrix-rain")
@@ -2346,8 +2363,8 @@ private fun MatrixRain(flavor: String) {
 private fun EnergyBackdrop(flavor: String) {
     val core = when (flavor) {
         "maya" -> Color(0xFFFF4B18)
-        "bijli" -> Color(0xFFFFC857)
-        "ultron" -> Color(0xFFFF334D)
+        "bijli" -> Color(0xFF9B72FF)
+        "ultron" -> Color(0xFFFFD45C)
         else -> Color(0xFF35C8FF)
     }
     val outer = when (flavor) {
@@ -2386,17 +2403,17 @@ private fun EnergyBackdrop(flavor: String) {
 }
 
 @Composable
-private fun Reactor(flavor: String) {
+private fun Reactor(flavor: String, output: Float = 78f) {
     val core = when (flavor) {
         "maya" -> Color(0xFFFF642D)
-        "bijli" -> Color(0xFFFFC857)
-        "ultron" -> Color(0xFFFF334D)
+        "bijli" -> Color(0xFF9B72FF)
+        "ultron" -> Color(0xFFFFD45C)
         else -> Color(0xFF45D7FF)
     }
     val secondary = when (flavor) {
         "maya" -> Color(0xFFFFB347)
         "bijli" -> Color(0xFF9B72FF)
-        "ultron" -> Color(0xFFFF8793)
+        "ultron" -> Color(0xFFFFF0A8)
         else -> Color(0xFF9CEBFF)
     }
     val symbol = when (flavor) { "maya" -> "अ"; "bijli" -> "ϟ"; "ultron" -> "U"; else -> "J" }
@@ -2432,7 +2449,7 @@ private fun Reactor(flavor: String) {
                     style = Stroke(if (ring == 4) 2.4.dp.toPx() else stroke)
                 )
             }
-            drawCircle(core.copy(alpha = 0.10f), radius * 0.98f * pulse, c)
+            drawCircle(core.copy(alpha = 0.04f + output.coerceIn(0f, 100f) / 100f * 0.12f), radius * 0.98f * pulse, c)
             for (tick in 0 until 60) {
                 val angle = Math.toRadians(tick * 6.0)
                 val inner = radius * if (tick % 5 == 0) 0.88f else 0.93f
