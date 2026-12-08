@@ -167,6 +167,7 @@ export default async function handler(req, res) {
   }
 
   const latestUserMessage = [...messages].reverse().find((item) => item?.role === "user")?.content || "";
+  const needsImageSearch = /image search|search images|find pictures|प्रतिमा शोध|फोटो शोध|चित्र खोज|तस्वीर खोज/i.test(latestUserMessage);
   const needsFreshSearch = /\b(latest|today|current|currently|breaking|recent|news|politic(?:s|al)|election|current affairs|this week|right now|as of today|newest|update|nearby|near me|places near|around my location|near coordinates)\b|आज|आजच्या|आजचे|सध्याचे|सध्याची|ताज्या|बातम्या|राजकारण|राजकीय|निवडणूक|मतदान|लोकसभा|विधानसभा|मुख्यमंत्री|पंतप्रधान|खासदार|आमदार|मंत्री|नेता|नेत्याबद्दल|समाचार|ताज़ा|हालिया|अभी|सांसद|विधायक|आसपास|मेरे पास|नजदीक/i.test(latestUserMessage);
   const newsTopic = /\b(news|politic(?:s|al)|election|current affairs|breaking|headlines)\b|बातम्या|राजकारण|राजकीय|निवडणूक|मतदान|लोकसभा|विधानसभा|मुख्यमंत्री|पंतप्रधान|खासदार|आमदार|मंत्री|समाचार|ताज़ा|हालिया|संसद|चुनाव/i.test(latestUserMessage);
 
@@ -177,9 +178,9 @@ export default async function handler(req, res) {
     }
 
     try {
-      const endpoint = newsTopic
-        ? "https://google.serper.dev/news"
-        : "https://google.serper.dev/search";
+      const endpoint = needsImageSearch
+        ? "https://google.serper.dev/images"
+        : newsTopic ? "https://google.serper.dev/news" : "https://google.serper.dev/search";
       const response = await fetch(endpoint, {
         method: "POST",
         headers: {
@@ -203,11 +204,12 @@ export default async function handler(req, res) {
         return { provider: null, results: [], error: `Serper HTTP ${response.status}` };
       }
 
-      const items = newsTopic ? data.news : data.organic;
+      const items = needsImageSearch ? data.images : newsTopic ? data.news : data.organic;
       const results = (Array.isArray(items) ? items : []).slice(0, 5).map((item) => ({
         provider: "Serper",
         title: String(item.title || "Source").slice(0, 180),
-        url: String(item.link || "").slice(0, 500),
+        url: String(item.link || item.imageUrl || "").slice(0, 500),
+        imageUrl: needsImageSearch ? String(item.imageUrl || "").slice(0, 500) : "",
         published: String(item.date || "date not provided").slice(0, 100),
         excerpt: String(item.snippet || item.description || "").slice(0, 900)
       })).filter((item) => item.url.startsWith("https://") || item.url.startsWith("http://"));
