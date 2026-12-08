@@ -70,6 +70,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import com.example.jarvis.security.KeystoreMacManager
 import com.example.jarvis.security.SharedContextLedger
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 
 private val Navy = Color(0xFF050B16)
 private val Panel = Color(0xFF0B1A2B)
@@ -187,15 +190,25 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         if (BuildConfig.FLAVOR == "jarvis") offlineQwen = OfflineQwenEngine(this)
 
         setContent {
-            val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-                if (uri != null) {
-                    Toast.makeText(this@MainActivity, "प्रतिमा निवडली. AI विश्लेषणासाठी image upload जोडणे बाकी आहे.", Toast.LENGTH_LONG).show()
+            val textRecognizer = remember { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+            fun scanImage(image: InputImage) {
+                Toast.makeText(this@MainActivity, "प्रतिमेतील मजकूर तपासत आहे...", Toast.LENGTH_SHORT).show()
+                textRecognizer.process(image).addOnSuccessListener { result ->
+                    val extracted = result.text.trim()
+                    if (extracted.isNotEmpty()) {
+                        input = "या प्रतिमेतील मजकूर समजावून सांगा आणि उपलब्ध तथ्य तपासा: $extracted"
+                        status = "IMAGE TEXT READY • TAP SEND"
+                    } else Toast.makeText(this@MainActivity, "प्रतिमेत वाचता येणारा मजकूर सापडला नाही.", Toast.LENGTH_LONG).show()
+                }.addOnFailureListener { error ->
+                    Toast.makeText(this@MainActivity, "Image scan failed: ${error.message}", Toast.LENGTH_LONG).show()
                 }
             }
-            val locationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-                if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true || grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true) {
-                    Toast.makeText(this@MainActivity, "Location permission मिळाली. पुन्हा NEAR MY LOCATION दाबा.", Toast.LENGTH_LONG).show()
-                } else Toast.makeText(this@MainActivity, "Nearby places साठी Location permission आवश्यक आहे.", Toast.LENGTH_LONG).show()
+            val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                if (uri != null) try { scanImage(InputImage.fromFilePath(this@MainActivity, uri)) }
+                catch (error: Exception) { Toast.makeText(this@MainActivity, error.message ?: "प्रतिमा उघडता आली नाही.", Toast.LENGTH_LONG).show() }
+            }
+            val cameraPicker = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+                if (bitmap != null) scanImage(InputImage.fromBitmap(bitmap, 0))
             }
             fun openNearbyPlaces() {
                 val fine = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -206,19 +219,28 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 }
                 try {
                     val manager = getSystemService(LOCATION_SERVICE) as LocationManager
-                    val location = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
-                        .asSequence().filter { manager.isProviderEnabled(it) }
-                        .mapNotNull { provider -> try { manager.getLastKnownLocation(provider) } catch (_: SecurityException) { null } }
-                        .maxByOrNull { it.time }
-                    if (location == null) {
-                        Toast.makeText(this@MainActivity, "सध्याचे स्थान उपलब्ध नाही. Location चालू करून पुन्हा प्रयत्न करा.", Toast.LENGTH_LONG).show()
-                        return
+                    val provider = if (manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) LocationManager.GPS_PROVIDER else LocationManager.NETWORK_PROVIDER
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        manager.getCurrentLocation(provider, null, mainExecutor) { location ->
+                            if (location != null) {
+                                input = "Find popular places, restaurants, hospitals, markets and landmarks near coordinates ${location.latitude}, ${location.longitude}. Use live web search and provide verified names, addresses and source links. Answer in Marathi."
+                                status = "LOCATION FOUND • TAP SEND"
+                            } else Toast.makeText(this@MainActivity, "सध्याचे स्थान उपलब्ध नाही. Location चालू करा.", Toast.LENGTH_LONG).show()
+                        }
+                    } else {
+                        val location = manager.getLastKnownLocation(provider)
+                        if (location != null) {
+                            input = "Find popular places and services near coordinates ${location.latitude}, ${location.longitude}. Use live web search and answer in Marathi with source links."
+                            status = "LOCATION FOUND • TAP SEND"
+                        } else Toast.makeText(this@MainActivity, "GPS location उपलब्ध नाही.", Toast.LENGTH_LONG).show()
                     }
-                    val uri = Uri.parse("geo:${location.latitude},${location.longitude}?q=${location.latitude},${location.longitude}(Nearby%20places)")
-                    startActivity(Intent(Intent.ACTION_VIEW, uri))
                 } catch (e: Exception) {
-                    Toast.makeText(this@MainActivity, "Maps उघडता आले नाहीत: ${e.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "Location error: ${e.message}", Toast.LENGTH_LONG).show()
                 }
+            }
+            val locationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+                if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true || grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true) openNearbyPlaces()
+                else Toast.makeText(this@MainActivity, "Nearby search साठी Location permission आवश्यक आहे.", Toast.LENGTH_LONG).show()
             }
             var language by remember { mutableStateOf("en-IN") }
             var input by remember { mutableStateOf("") }
@@ -1043,13 +1065,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Text(when (BuildConfig.FLAVOR) { "ultron" -> "AUTONOMOUS COMMAND INTERFACE"; "maya" -> "MAYA PERSONAL ASSISTANT"; "bijli" -> "BIJLI PERSONAL ASSISTANT"; else -> "PERSONAL AI INTERFACE" }, color = Muted, fontSize = 10.sp,
                             letterSpacing = 3.sp)
                         Spacer(Modifier.height(24.dp))
-                        Reactor(BuildConfig.FLAVOR, 78f)
+                        Reactor(BuildConfig.FLAVOR)
                         Spacer(Modifier.height(12.dp))
-                        Text(when (BuildConfig.FLAVOR) { "ultron" -> "FLASH CORE"; "maya" -> "AGNI CORE"; "bijli" -> "VOLT CORE"; else -> "THUNDER CORE" }, color = accent, fontSize = 9.sp, letterSpacing = 1.sp)
-                                    Text("MAX POWER", color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
-                                }
-                            }
-                        }
                         Text(when (BuildConfig.FLAVOR) { "ultron" -> "ULTRON IS ONLINE"; "maya" -> "HELLO, MY SWEET BOSS"; "bijli" -> "BIJLI IS HERE FOR YOU"; else -> "I AM ONLINE, BOSS" }, color = Color.White, fontSize = 17.sp)
                         Spacer(Modifier.height(5.dp))
                         Text(status, color = accent, fontSize = 11.sp, letterSpacing = 2.sp)
@@ -1167,10 +1184,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             OutlinedButton(onClick = { galleryPicker.launch("image/*") }, modifier = Modifier.weight(1f)) {
                                 Text("SCAN IMAGE • GALLERY", fontSize = 10.sp)
                             }
-                            OutlinedButton(onClick = {
-                                try { startActivity(Intent(MediaStore.ACTION_IMAGE_CAPTURE)) }
-                                catch (_: Exception) { Toast.makeText(this@MainActivity, "Camera app उपलब्ध नाही.", Toast.LENGTH_LONG).show() }
-                            }, modifier = Modifier.weight(1f)) {
+                            OutlinedButton(onClick = { cameraPicker.launch(null) }, modifier = Modifier.weight(1f)) {
                                 Text("CAMERA", fontSize = 10.sp)
                             }
                         }
