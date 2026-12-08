@@ -12,6 +12,8 @@ import android.net.Uri
 import android.provider.MediaStore
 import android.content.pm.PackageManager
 import android.provider.ContactsContract
+import android.provider.CalendarContract
+import android.provider.AlarmClock
 import android.os.Bundle
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -934,6 +936,16 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     return
                 }
 
+                if (BuildConfig.FLAVOR == "jarvis") {
+                    val utilityReply = handleCalendarReminderOrSecurityCommand(command)
+                    if (utilityReply != null) {
+                        messages = messages + ("YOU" to command) + ("JARVIS" to utilityReply)
+                        input = ""
+                        status = if (command.contains("security", true) || command.contains("सुरक्षा")) "SECURITY CENTER" else "CALENDAR / REMINDER"
+                        speak(utilityReply, language)
+                        return
+                    }
+                }
                 if (handleContactCommand(command) { reply ->
                     messages = messages + ("YOU" to command) + ("JARVIS" to reply)
                     status = "CONTACT ACTION"
@@ -1816,6 +1828,65 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    /** Opens Android confirmation UIs; does not silently save calendar events or alarms. */
+    private fun handleCalendarReminderOrSecurityCommand(command: String): String? {
+        val text = command.trim()
+        val lower = text.lowercase(Locale.ROOT)
+        if (lower in setOf("security center", "security status", "device security status", "सुरक्षा केंद्र", "सुरक्षा स्थिती")) {
+            val listeners = android.provider.Settings.Secure.getString(contentResolver, "enabled_notification_listeners").orEmpty()
+            val notificationAccess = listeners.contains(packageName)
+            val overlayAccess = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || android.provider.Settings.canDrawOverlays(this)
+            val contactsAccess = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+            val locationAccess = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED || ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            val microphoneAccess = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            val admin = getSystemService(DEVICE_POLICY_SERVICE) as DevicePolicyManager
+            val deviceAdmin = runCatching { admin.isAdminActive(ComponentName(this, JarvisDeviceAdminReceiver::class.java)) }.getOrDefault(false)
+            return listOf(
+                "JARVIS स्थानिक सुरक्षा तपासणी:",
+                "सूचना प्रवेश: " + if (notificationAccess) "सक्षम" else "बंद",
+                "Floating HUD परवानगी: " + if (overlayAccess) "सक्षम" else "बंद",
+                "Contacts परवानगी: " + if (contactsAccess) "सक्षम" else "बंद",
+                "Location परवानगी: " + if (locationAccess) "सक्षम" else "बंद",
+                "Microphone परवानगी: " + if (microphoneAccess) "सक्षम" else "बंद",
+                "Device Admin: " + if (deviceAdmin) "सक्षम" else "बंद",
+                "ही फक्त Android permissions व स्थानिक सेटिंग्जची तपासणी आहे; malware scan किंवा root-level audit नाही."
+            ).joinToString("\n")
+        }
+        val eventMatch = Regex("^(?:create|add|schedule)\\s+(?:a\\s+)?(?:calendar\\s+)?event\\s*[:：]\\s*(.+)$", RegexOption.IGNORE_CASE).find(text)
+            ?: Regex("^(?:कॅलेंडरमध्ये कार्यक्रम जोडा|कार्यक्रम ठेवा)\\s*[:：]?\\s*(.+)$").find(text)
+        if (eventMatch != null) {
+            val title = eventMatch.groupValues[1].trim().take(160)
+            if (title.isBlank()) return "कृपया कार्यक्रमाचे नाव द्या."
+            return try {
+                val start = System.currentTimeMillis() + 3600000L
+                val intent = Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI)
+                    .putExtra(CalendarContract.Events.TITLE, title)
+                    .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, start)
+                    .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, start + 3600000L)
+                    .putExtra(CalendarContract.Events.DESCRIPTION, "JARVIS ने तयार केलेला कार्यक्रम. सेव्ह करण्यापूर्वी तारीख व वेळ तपासा.")
+                if (intent.resolveActivity(packageManager) == null) "या फोनवर Calendar अ‍ॅप उपलब्ध नाही."
+                else { startActivity(intent); "Calendar फॉर्म उघडला आहे. कार्यक्रमाचे नाव " + title + " आहे. तारीख व वेळ तपासून स्वतः Save करा." }
+            } catch (_: Exception) { "Calendar उघडता आले नाही. कृपया Calendar अ‍ॅप तपासा." }
+        }
+        val reminderMatch = Regex("^(?:set|create|add)\\s+(?:a\\s+)?reminder\\s*[:：]\\s*(.+?)\\s+at\\s+(\\d{1,2}):(\\d{2})$", RegexOption.IGNORE_CASE).find(text)
+            ?: Regex("^आठवण करून दे\\s*[:：]?\\s*(.+?)\\s+(\\d{1,2}):(\\d{2})$").find(text)
+        if (reminderMatch != null) {
+            val message = reminderMatch.groupValues[1].trim().take(120)
+            val hour = reminderMatch.groupValues[2].toIntOrNull() ?: return "वेळ योग्य नाही. HH:mm स्वरूप वापरा."
+            val minute = reminderMatch.groupValues[3].toIntOrNull() ?: return "मिनिटे योग्य नाहीत."
+            if (hour !in 0..23 || minute !in 0..59 || message.isBlank()) return "योग्य मजकूर आणि 24-hour वेळ द्या. उदाहरण: set reminder: औषध घ्या at 19:30"
+            return try {
+                val intent = Intent(AlarmClock.ACTION_SET_ALARM)
+                    .putExtra(AlarmClock.EXTRA_MESSAGE, message)
+                    .putExtra(AlarmClock.EXTRA_HOUR, hour)
+                    .putExtra(AlarmClock.EXTRA_MINUTES, minute)
+                    .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                if (intent.resolveActivity(packageManager) == null) "या फोनवर Alarm अ‍ॅप उपलब्ध नाही."
+                else { startActivity(intent); "Clock अ‍ॅपमध्ये आठवण तयार करण्याचा फॉर्म उघडला आहे. मजकूर व वेळ तपासून पुष्टी करा." }
+            } catch (_: Exception) { "Clock अ‍ॅप उघडता आले नाही." }
+        }
+        return null
+    }
     private fun handleContactCommand(command: String, onReply: (String) -> Unit): Boolean {
         val text = command.trim()
         val lower = text.lowercase(Locale.ROOT)
