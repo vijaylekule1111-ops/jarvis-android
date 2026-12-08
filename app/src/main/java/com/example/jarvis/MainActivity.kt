@@ -1020,12 +1020,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 "ultron" -> Color(0xFFFFD45C)
                 else -> Cyan
             }
-            val screenBackground = when (BuildConfig.FLAVOR) {
-                "maya" -> Color(0xFF160704)
-                "bijli" -> Color(0xFF100820)
-                "ultron" -> Color(0xFF151306)
-                else -> Navy
-            }
+            val screenBackground = Navy
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = accent, background = screenBackground, surface = Panel,
                 onBackground = Color.White, onSurface = Color.White
