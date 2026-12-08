@@ -190,6 +190,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         if (BuildConfig.FLAVOR == "jarvis") offlineQwen = OfflineQwenEngine(this)
 
         setContent {
+            var language by remember { mutableStateOf("en-IN") }
+            var input by remember { mutableStateOf("") }
+            var status by remember { mutableStateOf("SYSTEM STANDBY") }
             val textRecognizer = remember { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
             fun scanImage(image: InputImage) {
                 Toast.makeText(this@MainActivity, "प्रतिमेतील मजकूर तपासत आहे...", Toast.LENGTH_SHORT).show()
@@ -239,12 +242,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 }
             }
             val locationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-                if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true || grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true) openNearbyPlaces()
-                else Toast.makeText(this@MainActivity, "Nearby search साठी Location permission आवश्यक आहे.", Toast.LENGTH_LONG).show()
+                if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true || grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true) {
+                    Toast.makeText(this@MainActivity, "Location permission मिळाली. पुन्हा NEAR MY LOCATION दाबा.", Toast.LENGTH_SHORT).show()
+                } else Toast.makeText(this@MainActivity, "Nearby search साठी Location permission आवश्यक आहे.", Toast.LENGTH_LONG).show()
             }
-            var language by remember { mutableStateOf("en-IN") }
-            var input by remember { mutableStateOf("") }
-            var status by remember { mutableStateOf("SYSTEM STANDBY") }
             var isLoading by remember { mutableStateOf(false) }
             var skipAutoRouteOnce by remember { mutableStateOf(false) }
             var aiMode by remember { mutableStateOf(if (BuildConfig.FLAVOR == "jarvis") getSharedPreferences("jarvis_ai_settings", MODE_PRIVATE).getString("ai_mode", "online") ?: "online" else "online") }
