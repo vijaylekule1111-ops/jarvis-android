@@ -51,23 +51,63 @@ function normalizeSourceUrl(raw) {
     const url = new URL(String(raw || "").trim());
     if (!["http:", "https:"].includes(url.protocol)) return "";
     url.hash = "";
+    for (const key of [...url.searchParams.keys()]) {
+      if (/^(utm_|fbclid$|gclid$|mc_cid$|mc_eid$)/i.test(key)) url.searchParams.delete(key);
+    }
+    url.hostname = url.hostname.toLowerCase();
+    if (url.pathname.length > 1) url.pathname = url.pathname.replace(/\/+$/, "");
     return url.toString();
   } catch {
     return "";
   }
 }
 
+function isSocialOrUserGeneratedSource(rawUrl) {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase().replace(/^www\./, "");
+    return /(^|\.)(instagram\.com|facebook\.com|m\.facebook\.com|x\.com|twitter\.com|tiktok\.com|threads\.net|pinterest\.com|reddit\.com)$/.test(host);
+  } catch {
+    return true;
+  }
+}
+
+function titleTokens(value) {
+  const stopWords = new Set([
+    "the", "a", "an", "and", "or", "to", "of", "in", "on", "for", "with", "from",
+    "at", "as", "by", "is", "are", "was", "were", "after", "over", "into", "about",
+    "महाराष्ट्र", "आज", "आजच्या", "बातमी", "बातम्या", "साठी", "मध्ये", "आणि", "चा", "ची", "चे",
+    "वर", "यांनी", "यांचा", "यांची", "याचे", "कडून", "बाबत", "संबंधित"
+  ]);
+  return new Set(String(value || "").toLowerCase()
+    .normalize("NFKC")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .split(/\s+/)
+    .filter((token) => token.length > 2 && !stopWords.has(token)));
+}
+
+function areNearDuplicateHeadlines(left, right) {
+  const a = titleTokens(left);
+  const b = titleTokens(right);
+  if (a.size < 3 || b.size < 3) return false;
+  let overlap = 0;
+  for (const token of a) if (b.has(token)) overlap += 1;
+  return overlap >= 3 && overlap / Math.min(a.size, b.size) >= 0.65;
+}
+
 function dedupeSearchResults(items) {
   const seenUrls = new Set();
-  const seenTitles = new Set();
-  return items.filter((item) => {
+  const accepted = [];
+  for (const item of items) {
     const url = normalizeSourceUrl(item.url);
-    const titleKey = String(item.title || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-    if (!url || seenUrls.has(url) || (titleKey && seenTitles.has(titleKey))) return false;
+    const title = String(item.title || "").trim();
+    const titleKey = title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    if (!url || !title || seenUrls.has(url) || isSocialOrUserGeneratedSource(url)) continue;
+    if (accepted.some((prior) => areNearDuplicateHeadlines(prior.title, title))) continue;
     seenUrls.add(url);
-    if (titleKey) seenTitles.add(titleKey);
-    return true;
-  }).map((item) => ({ ...item, url: normalizeSourceUrl(item.url) }));
+    if (titleKey && accepted.some((prior) => prior.titleKey === titleKey)) continue;
+    accepted.push({ ...item, url, titleKey });
+  }
+  return accepted.map(({ titleKey, ...item }) => item);
 }
 
 function isMaharashtraPoliticalStory(item) {
@@ -76,15 +116,22 @@ function isMaharashtraPoliticalStory(item) {
 }
 
 function formatVerifiedSources(results) {
-  if (!results.length) return "";
+  if (!results.length) {
+    return "महाराष्ट्रातील राजकीय बातम्यांसाठी सध्या पडताळता येण्याजोगे शोध-परिणाम मिळाले नाहीत. त्यामुळे अप्रमाणित बातम्या दिलेल्या नाहीत.";
+  }
   const lines = results.map((item, index) => {
-    const publisher = item.publisher ? ` — ${item.publisher}` : "";
-    const published = item.published
-      ? ` (प्रकाशन वेळ: ${item.published})`
-      : " (प्रकाशन तारीख शोध-परिणामात उपलब्ध नाही)";
-    return `${index + 1}. [${item.title}](${item.url})${publisher}${published}`;
+    const safeTitle = String(item.title || "मूळ बातमी").replace(/[\[\]]/g, " ");
+    const publisher = item.publisher ? item.publisher.replace(/[\r\n]+/g, " ").trim() : "स्रोताचे नाव उपलब्ध नाही";
+    const rawDate = String(item.published || "").trim();
+    const hasExactDate = /\b(?:19|20)\d{2}\b/.test(rawDate);
+    const published = hasExactDate
+      ? rawDate
+      : rawDate
+        ? `अचूक दिनांक उपलब्ध नाही (शोध-नोंदीतील वेळ: ${rawDate})`
+        : "अचूक प्रकाशन दिनांक उपलब्ध नाही";
+    return `${index + 1}. [${safeTitle}](${item.url})\n   वृत्तसंस्था: ${publisher}\n   प्रकाशन दिनांक: ${published}`;
   });
-  return `\n\nमूळ स्रोत व लिंक:\n${lines.join("\n")}`;
+  return `महाराष्ट्रातील राजकीय बातम्या — उपलब्ध मूळ स्रोतांवर आधारित\n\n${lines.join("\n\n")}\n\nटीप: मथळे मूळ वृत्तसंस्थेच्या शीर्षकाप्रमाणे ठेवले आहेत. शोध-नोंदीत वर्षासह अचूक दिनांक नसल्यास तो अंदाजाने तयार केलेला नाही. बातम्यांची संख्या पाचपेक्षा कमी असल्यास पुनरावृत्ती किंवा असंबंधित बातम्या जोडलेल्या नाहीत.`;
 }
 
 function cleanMarathiAnswer(input) {
@@ -237,7 +284,7 @@ export default async function handler(req, res) {
           q: searchQuery,
           gl: "in",
           hl: "mr",
-          num: 10,
+          num: 20,
           ...(newsTopic ? { tbs: "qdr:d" } : {})
         })
       });
@@ -275,6 +322,12 @@ export default async function handler(req, res) {
     if (needsFreshSearch) {
       const search = await fetchLiveSearch();
       searchResultsForReply = search.results || [];
+      // For Maharashtra political news, return a deterministic source list.
+      // This prevents the language model from inventing names, dates, events,
+      // duplicate source appendices, or links that were not in the search data.
+      if (maharashtraPoliticalNews) {
+        return res.status(200).json({ reply: formatVerifiedSources(searchResultsForReply) });
+      }
       if (search.results.length) {
         const sourceText = search.results.map((item, index) =>
           `[${index + 1}] Provider: ${item.provider}
