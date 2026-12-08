@@ -1016,7 +1016,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         }
                         Spacer(Modifier.height(12.dp))
                         Box(Modifier.fillMaxWidth().height(190.dp), contentAlignment = Alignment.Center) {
-                            Reactor(BuildConfig.FLAVOR)
+                            Reactor(BuildConfig.FLAVOR, Modifier.size(184.dp))
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                             CoreMetric("CORE OUTPUT", when (BuildConfig.FLAVOR) { "ultron" -> "8.63 PHz"; "maya" -> "6.09 MT"; "bijli" -> "6.94 TV"; else -> "4.50 GW" })
@@ -2435,17 +2435,17 @@ private fun EnergyBackdrop(flavor: String) {
 }
 
 @Composable
-private fun Reactor(flavor: String) {
+private fun Reactor(flavor: String, modifier: Modifier = Modifier.size(292.dp)) {
     val core = when (flavor) {
-        "maya" -> Color(0xFFFF642D)
-        "bijli" -> Color(0xFFFFC857)
-        "ultron" -> Color(0xFFFF334D)
+        "maya" -> Color(0xFFFF7A24)
+        "bijli" -> Color(0xFF8B5CF6)
+        "ultron" -> Color(0xFFE0B52F)
         else -> Color(0xFF45D7FF)
     }
     val secondary = when (flavor) {
-        "maya" -> Color(0xFFFFB347)
-        "bijli" -> Color(0xFF9B72FF)
-        "ultron" -> Color(0xFFFF8793)
+        "maya" -> Color(0xFFFFC07A)
+        "bijli" -> Color(0xFFC6AEFF)
+        "ultron" -> Color(0xFFFFEE9A)
         else -> Color(0xFF9CEBFF)
     }
     val symbol = when (flavor) { "maya" -> "अ"; "bijli" -> "ϟ"; "ultron" -> "U"; else -> "J" }
@@ -2468,7 +2468,7 @@ private fun Reactor(flavor: String) {
         animationSpec = infiniteRepeatable(tween(1100), RepeatMode.Reverse),
         label = "radar-pulse"
     )
-    Box(Modifier.size(292.dp), contentAlignment = Alignment.Center) {
+    Box(modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val c = center
             val radius = size.minDimension * 0.43f
