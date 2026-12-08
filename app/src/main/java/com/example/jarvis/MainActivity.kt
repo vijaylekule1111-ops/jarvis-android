@@ -200,20 +200,37 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             val textRecognizer = remember { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
             val imageLabeler = remember { ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS) }
             fun scanImage(image: InputImage) {
-                Toast.makeText(this@MainActivity, "प्रतिमेतील मजकूर तपासत आहे...", Toast.LENGTH_SHORT).show()
-                textRecognizer.process(image).addOnSuccessListener { result ->
-                    val extracted = result.text.trim()
-                    val readableCount = extracted.count { it.isLetterOrDigit() || it.isWhitespace() || it in ".,:;!?()/%-+" }
-                    val readableRatio = if (extracted.isEmpty()) 0.0 else readableCount.toDouble() / extracted.length.toDouble()
-                    if (extracted.length >= 3 && readableRatio >= 0.72) {
-                        input = "या प्रतिमेतील OCR मजकूर समजावून सांगा. OCR मध्ये चुका असू शकतात; अस्पष्ट मजकूरावरून व्यक्ती, औषध किंवा महत्त्वाचे तथ्य गृहीत धरू नका. मजकूर: $extracted"
-                        status = "OCR TEXT READY • VERIFY BEFORE SEND"
-                    } else {
-                        Toast.makeText(this@MainActivity, "प्रतिमेतील मजकूर स्पष्ट वाचता आला नाही. कृपया स्वच्छ फोटो घ्या.", Toast.LENGTH_LONG).show()
-                        status = "IMAGE OCR • LOW CONFIDENCE"
+                Toast.makeText(this@MainActivity, "प्रतिमेचे विश्लेषण सुरू आहे...", Toast.LENGTH_SHORT).show()
+                imageLabeler.process(image).addOnSuccessListener { labels ->
+                    val visualLabels = labels.sortedByDescending { it.confidence }.take(8)
+                        .filter { it.confidence >= 0.45f }
+                        .joinToString(", ") { it.text + " (" + (it.confidence * 100).toInt() + "%)" }
+                    textRecognizer.process(image).addOnSuccessListener { result ->
+                        val extracted = result.text.trim()
+                        val readableCount = extracted.count { it.isLetterOrDigit() || it.isWhitespace() || it in ".,:;!?()/%-+" }
+                        val readableRatio = if (extracted.isEmpty()) 0.0 else readableCount.toDouble() / extracted.length.toDouble()
+                        val safeOcr = if (extracted.length >= 3 && readableRatio >= 0.72) extracted else ""
+                        if (safeOcr.isNotBlank() || visualLabels.isNotBlank()) {
+                            input = "या प्रतिमेचे विश्लेषण करा. संभाव्य वस्तूंची labels: $visualLabels. OCR मजकूर (चुका असू शकतात): $safeOcr. Labels म्हणजे अंदाज आहेत; व्यक्तीची ओळख किंवा वैद्यकीय निष्कर्ष म्हणून सांगू नका."
+                            status = "IMAGE ANALYSIS READY • LABELS + OCR"
+                        } else {
+                            Toast.makeText(this@MainActivity, "प्रतिमेत स्पष्ट मजकूर किंवा ओळखण्याजोगी वस्तू सापडली नाही.", Toast.LENGTH_LONG).show()
+                            status = "IMAGE ANALYSIS • LOW CONFIDENCE"
+                        }
+                    }.addOnFailureListener {
+                        if (visualLabels.isNotBlank()) {
+                            input = "या प्रतिमेतील संभाव्य वस्तू समजावून सांगा: $visualLabels. ही AI labels आहेत; खात्रीशीर ओळख म्हणून सांगू नका."
+                            status = "IMAGE LABELS READY • TAP SEND"
+                        } else Toast.makeText(this@MainActivity, "OCR प्रक्रिया अयशस्वी झाली.", Toast.LENGTH_LONG).show()
                     }
-                }.addOnFailureListener { error ->
-                    Toast.makeText(this@MainActivity, "Image scan failed: ${error.message}", Toast.LENGTH_LONG).show()
+                }.addOnFailureListener {
+                    textRecognizer.process(image).addOnSuccessListener { result ->
+                        val extracted = result.text.trim()
+                        if (extracted.isNotBlank()) {
+                            input = "या प्रतिमेतील OCR मजकूर समजावून सांगा: $extracted"
+                            status = "OCR TEXT READY • VERIFY"
+                        } else Toast.makeText(this@MainActivity, "Image analysis failed.", Toast.LENGTH_LONG).show()
+                    }
                 }
             }
             val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
