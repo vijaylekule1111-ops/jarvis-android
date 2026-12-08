@@ -74,6 +74,8 @@ import com.example.jarvis.security.KeystoreMacManager
 import com.example.jarvis.security.SharedContextLedger
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.label.ImageLabeling
+import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 
 private val Navy = Color(0xFF050B16)
@@ -196,6 +198,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             var input by remember { mutableStateOf("") }
             var status by remember { mutableStateOf("SYSTEM STANDBY") }
             val textRecognizer = remember { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+            val imageLabeler = remember { ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS) }
             fun scanImage(image: InputImage) {
                 Toast.makeText(this@MainActivity, "प्रतिमेतील मजकूर तपासत आहे...", Toast.LENGTH_SHORT).show()
                 textRecognizer.process(image).addOnSuccessListener { result ->
