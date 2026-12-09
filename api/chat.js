@@ -319,7 +319,7 @@ export default async function handler(req, res) {
       "• राज्यसभा अधिकृत सभागृह नोंद — निधन व जीवनप्रवासावरील शोकप्रस्ताव: https://cms.rajyasabha.nic.in/UploadedFiles/Debates/OfficialDebatesDatewise/Floor/254/1972021/F19072021.pdf",
       "",
       "टीप: संसदीय आकडेवारी ही PRS च्या संबंधित कार्यकाळाच्या नोंदींवर आधारित आहे. विशिष्ट स्थानिक विकासकामांचा दावा करण्यासाठी स्वतंत्र सरकारी मंजुरी, निधी-वितरण किंवा पूर्णत्व अहवाल आवश्यक आहेत."
-    ].join("\\n") });
+    ].join("\n") });
   }
 
   async function fetchLiveSearch() {
