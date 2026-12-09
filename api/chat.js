@@ -132,14 +132,13 @@ function isMaharashtraPoliticalStory(item) {
 function formatSourceAppendix(results) {
   if (!results.length) return "";
   const lines = results.slice(0, 8).map((item, index) => {
-    const title = String(item.title || "मूळ स्रोत").replace(/[\\[\\]]/g, " ").replace(/[\\r\\n]+/g, " ").trim();
-    const publisher = String(item.publisher || "प्रकाशक उपलब्ध नाही").replace(/[\\r\\n]+/g, " ").trim();
+    const title = String(item.title || "मूळ स्रोत").replace(/[\[\]]/g, " ").replace(/[\r\n]+/g, " ").trim();
+    const publisher = String(item.publisher || "प्रकाशक उपलब्ध नाही").replace(/[\r\n]+/g, " ").trim();
     const date = String(item.published || "").trim();
-    return `${index + 1}. ${title}\\n   स्रोत: ${publisher}\\n   दिनांक: ${date || "उपलब्ध नाही"}\\n   मूळ लिंक: ${item.url}`;
+    return (index + 1) + ". " + title + "\n   स्रोत: " + publisher + "\n   दिनांक: " + (date || "उपलब्ध नाही") + "\n   मूळ लिंक: " + item.url;
   });
-  return `\\n\\nसंदर्भ स्रोत (शोधातून मिळालेले)\\n\\n${lines.join("\\n\\n")}\\n\\nटीप: स्रोतांची यादी म्हणजे प्रत्येक दाव्याची स्वतंत्र पुष्टी नव्हे. ज्या बाबींची उपलब्ध स्रोतांतून पुष्टी होत नाही, त्या अनिश्चित म्हणूनच नमूद कराव्यात.`;
+  return "\n\nसंदर्भ स्रोत (शोधातून मिळालेले)\n\n" + lines.join("\n\n") + "\n\nटीप: स्रोतांची यादी म्हणजे प्रत्येक दाव्याची स्वतंत्र पुष्टी नव्हे. ज्या बाबींची उपलब्ध स्रोतांतून पुष्टी होत नाही, त्या अनिश्चित म्हणूनच नमूद कराव्यात.";
 }
-
 function formatVerifiedSources(results) {
   if (!results.length) {
     return "महाराष्ट्रातील राजकीय बातम्यांसाठी सध्या पडताळता येण्याजोगे शोध-परिणाम मिळाले नाहीत. त्यामुळे अप्रमाणित बातम्या दिलेल्या नाहीत.";
