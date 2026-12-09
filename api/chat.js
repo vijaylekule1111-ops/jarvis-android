@@ -281,14 +281,14 @@ export default async function handler(req, res) {
   const latestUserMessage = [...messages].reverse().find((item) => item?.role === "user")?.content || "";
   const needsImageSearch = /image search|search images|find pictures|प्रतिमा शोध|फोटो शोध|चित्र खोज|तस्वीर खोज/i.test(latestUserMessage);
   const needsFreshSearch = /\b(latest|today|current|currently|breaking|recent|news|politic(?:s|al)|election|current affairs|this week|right now|as of today|newest|update|nearby|near me|places near|around my location|near coordinates)\b|आज|आजच्या|आजचे|सध्याचे|सध्याची|ताज्या|बातम्या|राजकारण|राजकीय|निवडणूक|मतदान|लोकसभा|विधानसभा|मुख्यमंत्री|पंतप्रधान|खासदार|आमदार|मंत्री|नेता|नेत्याबद्दल|कोण आहेत|कोण होते|कोण आहे|यांच्याबद्दल|माहिती द्या|माहिती सांगा|समाचार|ताज़ा|हालिया|अभी|सांसद|विधायक|आसपास|मेरे पास|नजदीक/i.test(latestUserMessage) || needsImageSearch;
-  const personInfoRequest = /\b(who is|biography|political career|career history|profile of|about)\b|कोण आहेत|कोण होते|यांचा राजकीय प्रवास|यांची कारकीर्द|यांचे जीवनचरित्र|यांच्याबद्दल माहिती|व्यक्तीची माहिती|संपूर्ण राजकीय प्रवास|संसदीय कामगिरी/i.test(latestUserMessage) && /राजीव सातव|rajeev satav|खासदार|आमदार|मंत्री|नेता|नेत्याबद्दल|सांसद|विधायक|राजकीय प्रवास|politician|political leader/i.test(latestUserMessage);
+  const personInfoRequest = /\b(who is|biography|political career|career history|profile of|about)\b|कोण आहेत|कोण होते|यांचा राजकीय प्रवास|यांची कारकीर्द|राजकीय कारकीर्द|यांचे जीवनचरित्र|यांच्याबद्दल(?:\s+\S+){0,3}\s+माहिती|संपूर्ण माहिती|व्यक्तीची माहिती|संपूर्ण राजकीय प्रवास|संसदीय कामगिरी/i.test(latestUserMessage) && /राजीव सातव|rajeev satav|खासदार|आमदार|मंत्री|नेता|नेत्याबद्दल|सांसद|विधायक|राजकीय प्रवास|राजकीय कारकीर्द|politician|political leader/i.test(latestUserMessage);
   const newsTopic = /\b(news|politic(?:s|al)|election|current affairs|breaking|headlines)\b|बातम्या|राजकारण|राजकीय|निवडणूक|मतदान|लोकसभा|विधानसभा|मुख्यमंत्री|पंतप्रधान|खासदार|आमदार|मंत्री|समाचार|ताज़ा|हालिया|संसद|चुनाव/i.test(latestUserMessage);
   const maharashtraPoliticalNews = newsTopic && /महाराष्ट्र|maharashtra/i.test(latestUserMessage) && /राजकीय|राजकारण|politic|बातम्या|news|निवडणूक|विधानसभा/i.test(latestUserMessage);
   const effectiveMaxTokens = newsTopic ? Math.max(600, maxTokens) : maxTokens;
 
   // Curated, source-backed profile for Rajeev Satav. Do not ask the language model
   // to reconstruct this biography from sparse search snippets.
-  const rajeevSatavProfile = /राजीव सातव|rajeev satav/i.test(latestUserMessage) && personInfoRequest;
+  const rajeevSatavProfile = /राजीव(?:\s+शंकरराव)?\s+सातव|rajeev(?:\s+shankarrao)?\s+satav/i.test(latestUserMessage) && /माहिती|कारकीर्द|राजकीय|जीवनचरित्र|प्रवास|संसदीय|biography|career|profile|about|who is/i.test(latestUserMessage);
   if (rajeevSatavProfile) {
     return res.status(200).json({ reply: [
       "राजीव शंकरराव सातव — पडताळलेल्या नोंदींवर आधारित राजकीय प्रवास",
@@ -313,7 +313,7 @@ export default async function handler(req, res) {
       "",
       "५. मूळ संदर्भ",
       "• राज्यसभा सचिवालय — Who’s Who 2020: https://cms.rajyasabha.nic.in/UploadedFiles/ElectronicPublications/larrdis/WhosWho_2020.pdf",
-      "• लोकसभा सचिवालय — ४ जून २०१४ रोजी निवडून आलेल्या सदस्यांची यादी: https://eparlib.sansad.in/bitstream/123456789/2966097/1/lsd_eng_16_01_04-06-2014.pdf",
+      "• लोकसभा सचिवालय — ४ जून २०१४ रोजी निवडून आलेल्या सदस्यांची यादी: https://eparlib.sansad.in/bitstream/123456789/758746/3/lsd_16_01_04-06-2014_english.pdf#page=21",
       "• PRS — १६वी लोकसभा कामगिरी: https://prsindia.org/mptrack/16-lok-sabha/rajeevshankarraosatav",
       "• PRS — राज्यसभा कामगिरी: https://prsindia.org/mptrack/rajya-sabha/rajeev-shankarrao-satav",
       "• राज्यसभा अधिकृत सभागृह नोंद — निधन व जीवनप्रवासावरील शोकप्रस्ताव: https://cms.rajyasabha.nic.in/UploadedFiles/Debates/OfficialDebatesDatewise/Floor/254/1972021/F19072021.pdf",
