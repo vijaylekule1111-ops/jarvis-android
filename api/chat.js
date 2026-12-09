@@ -329,7 +329,6 @@ export default async function handler(req, res) {
         articleUrl.searchParams.set("prop", "extracts|pageprops");
         articleUrl.searchParams.set("explaintext", "1");
         articleUrl.searchParams.set("exsectionformat", "plain");
-        articleUrl.searchParams.set("exchars", "14000");
         articleUrl.searchParams.set("ppprop", "disambiguation");
         articleUrl.searchParams.set("titles", title);
         articleUrl.searchParams.set("format", "json");
