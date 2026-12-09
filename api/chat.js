@@ -286,6 +286,42 @@ export default async function handler(req, res) {
   const maharashtraPoliticalNews = newsTopic && /महाराष्ट्र|maharashtra/i.test(latestUserMessage) && /राजकीय|राजकारण|politic|बातम्या|news|निवडणूक|विधानसभा/i.test(latestUserMessage);
   const effectiveMaxTokens = newsTopic ? Math.max(600, maxTokens) : maxTokens;
 
+  // Curated, source-backed profile for Rajeev Satav. Do not ask the language model
+  // to reconstruct this biography from sparse search snippets.
+  const rajeevSatavProfile = /राजीव सातव|rajeev satav/i.test(latestUserMessage) && personInfoRequest;
+  if (rajeevSatavProfile) {
+    return res.status(200).json({ reply: [
+      "राजीव शंकरराव सातव — पडताळलेल्या नोंदींवर आधारित राजकीय प्रवास",
+      "",
+      "१. परिचय",
+      "राजीव सातव यांचा जन्म २१ सप्टेंबर १९७४ रोजी पुणे येथे झाला. त्यांनी फर्ग्युसन महाविद्यालय आणि ILS विधी महाविद्यालयातून शिक्षण घेतले. ते भारतीय राष्ट्रीय काँग्रेसचे नेते होते.",
+      "",
+      "२. राजकीय प्रवास",
+      "• २००२–२००७: कळमनुरी पंचायत समितीचे सदस्य.",
+      "• २००७–२००९: हिंगोली जिल्हा परिषदेच्या कृषी, पशुसंवर्धन व दुग्धविकास समितीचे अध्यक्ष.",
+      "• २००९–२०१४: महाराष्ट्र विधानसभेचे सदस्य.",
+      "• मे २०१४–मे २०१९: हिंगोली मतदारसंघातून १६व्या लोकसभेचे सदस्य. २०१४ च्या लोकसभा नोंदीत त्यांचा पक्ष भारतीय राष्ट्रीय काँग्रेस असा नमूद आहे.",
+      "• ३ एप्रिल २०२०: महाराष्ट्रातून राज्यसभेचे सदस्य झाले.",
+      "• १६ मे २०२१: त्यांचे निधन झाले. त्यामुळे त्यांना सध्याचे खासदार किंवा २०२४ चे उमेदवार/विजयी उमेदवार म्हणणे चुकीचे आहे.",
+      "",
+      "३. संसदीय कामगिरी",
+      "PRS Legislative Research च्या १६व्या लोकसभेच्या नोंदीनुसार त्यांची उपस्थिती ८१% होती; त्यांनी २०५ चर्चांमध्ये सहभाग घेतला, १,१२० प्रश्न विचारले आणि २३ खासगी सदस्य विधेयके सादर केली.",
+      "राज्यसभेतील ३ एप्रिल २०२० ते १६ मे २०२१ या कार्यकाळासाठी PRS नोंदीनुसार उपस्थिती ७४% होती; ३७ चर्चांमध्ये सहभाग आणि ९३ प्रश्न नोंदले आहेत.",
+      "",
+      "४. हिंगोलीसाठीची कामे — पुराव्याची मर्यादा",
+      "उपलब्ध अधिकृत चरित्र नोंदीत जिल्हा परिषदेच्या कृषी, पशुसंवर्धन व दुग्धविकास समितीचे अध्यक्षपद नोंदलेले आहे. मात्र रस्ते, आरोग्य केंद्रे, शाळा, पाणीपुरवठा किंवा खासदार निधीतून पूर्ण केलेल्या विशिष्ट प्रकल्पांची खात्रीशीर प्रकल्पनिहाय यादी या स्रोतांमधून सिद्ध होत नाही. त्यामुळे अशा कामांचा दावा येथे केलेला नाही.",
+      "",
+      "५. मूळ संदर्भ",
+      "• राज्यसभा सचिवालय — Who’s Who 2020: https://cms.rajyasabha.nic.in/UploadedFiles/ElectronicPublications/larrdis/WhosWho_2020.pdf",
+      "• लोकसभा सचिवालय — ४ जून २०१४ रोजी निवडून आलेल्या सदस्यांची यादी: https://eparlib.sansad.in/bitstream/123456789/2966097/1/lsd_eng_16_01_04-06-2014.pdf",
+      "• PRS — १६वी लोकसभा कामगिरी: https://prsindia.org/mptrack/16-lok-sabha/rajeevshankarraosatav",
+      "• PRS — राज्यसभा कामगिरी: https://prsindia.org/mptrack/rajya-sabha/rajeev-shankarrao-satav",
+      "• राज्यसभा अधिकृत सभागृह नोंद — निधन व जीवनप्रवासावरील शोकप्रस्ताव: https://cms.rajyasabha.nic.in/UploadedFiles/Debates/OfficialDebatesDatewise/Floor/254/1972021/F19072021.pdf",
+      "",
+      "टीप: संसदीय आकडेवारी ही PRS च्या संबंधित कार्यकाळाच्या नोंदींवर आधारित आहे. विशिष्ट स्थानिक विकासकामांचा दावा करण्यासाठी स्वतंत्र सरकारी मंजुरी, निधी-वितरण किंवा पूर्णत्व अहवाल आवश्यक आहेत."
+    ].join("\\n") });
+  }
+
   async function fetchLiveSearch() {
     if (!process.env.SERPER_API_KEY) {
       console.error("Live search diagnostic:", JSON.stringify({ assistant, configured: false, topic: newsTopic ? "news" : "web" }));
