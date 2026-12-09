@@ -27,3 +27,13 @@ Correct the defects observed in the user's Build #310 news response:
 
 ## Non-goals
 No APK UI redesign, permission changes, location tracking changes, image-search changes, or changes to the four app identities in this build.
+
+
+## Added scope — public-person information mode
+- Detect biographical and historical questions about named public figures separately from latest-news requests.
+- Use the general web-search endpoint and multiple targeted queries, rather than the time-biased News endpoint.
+- Prioritize official parliamentary, election, government, educational, and institutional records.
+- Instruct the model not to invent election results, dates, committee memberships, constituency works, funds, or achievements.
+- Require qualification or omission when important claims are not corroborated by independent reliable sources.
+- Append the retrieved source URLs as plain text, and clearly state that a source list alone does not prove every claim.
+- This is an evidence-quality improvement, not a guarantee of 100% accuracy. Preview runtime validation remains required.
