@@ -91,7 +91,9 @@ function areNearDuplicateHeadlines(left, right) {
   if (a.size < 3 || b.size < 3) return false;
   let overlap = 0;
   for (const token of a) if (b.has(token)) overlap += 1;
-  return overlap >= 3 && overlap / Math.min(a.size, b.size) >= 0.65;
+  // A lower overlap threshold catches syndicated coverage whose wording differs
+  // but repeats the same key people and event terms.
+  return overlap >= 4 && overlap / Math.min(a.size, b.size) >= 0.25;
 }
 
 function dedupeSearchResults(items) {
