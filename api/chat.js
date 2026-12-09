@@ -284,7 +284,7 @@ export default async function handler(req, res) {
   const personInfoRequest = /\b(who is|biography|political career|career history|profile of|information about|tell me about|details about|about)\b|कोण आहेत|कोण होते|यांच्याबद्दल|यांच्याविषयी|विषयी माहिती|बद्दल माहिती|संपूर्ण माहिती|व्यक्तीची माहिती|जीवनचरित्र|राजकीय प्रवास|राजकीय कारकीर्द|कारकीर्द सांगा|माहिती सांगा|माहिती द्या/i.test(latestUserMessage);
   const newsTopic = /\b(news|politic(?:s|al)|election|current affairs|breaking|headlines)\b|बातम्या|राजकारण|राजकीय|निवडणूक|मतदान|लोकसभा|विधानसभा|मुख्यमंत्री|पंतप्रधान|खासदार|आमदार|मंत्री|समाचार|ताज़ा|हालिया|संसद|चुनाव/i.test(latestUserMessage);
   const maharashtraPoliticalNews = newsTopic && /महाराष्ट्र|maharashtra/i.test(latestUserMessage) && /राजकीय|राजकारण|politic|बातम्या|news|निवडणूक|विधानसभा/i.test(latestUserMessage);
-  const effectiveMaxTokens = newsTopic ? Math.max(600, maxTokens) : maxTokens;
+  const effectiveMaxTokens = newsTopic || personInfoRequest ? Math.max(700, maxTokens) : maxTokens;
 
   // General Wikipedia lookup for all people. Marathi edition is preferred, with English fallback.
   function wikipediaSearchQuery(input) {
@@ -324,20 +324,31 @@ export default async function handler(req, res) {
           }
         }
         const title = String(top.title || "");
-        const summaryUrl = "https://" + lang + ".wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(title.replace(/ /g, "_"));
-        const summaryResponse = await fetch(summaryUrl, { headers });
-        if (!summaryResponse.ok) continue;
-        const summary = await summaryResponse.json();
-        if (summary.type === "disambiguation") return { status: "ambiguous", candidates };
-        const extract = String(summary.extract || "").trim();
+        const articleUrl = new URL("https://" + lang + ".wikipedia.org/w/api.php");
+        articleUrl.searchParams.set("action", "query");
+        articleUrl.searchParams.set("prop", "extracts|pageprops");
+        articleUrl.searchParams.set("explaintext", "1");
+        articleUrl.searchParams.set("exsectionformat", "plain");
+        articleUrl.searchParams.set("exchars", "14000");
+        articleUrl.searchParams.set("ppprop", "disambiguation");
+        articleUrl.searchParams.set("titles", title);
+        articleUrl.searchParams.set("format", "json");
+        articleUrl.searchParams.set("formatversion", "2");
+        const articleResponse = await fetch(articleUrl, { headers });
+        if (!articleResponse.ok) continue;
+        const articleData = await articleResponse.json();
+        const article = articleData.query?.pages?.[0];
+        if (!article || article.missing !== undefined) continue;
+        if (article.pageprops?.disambiguation !== undefined) return { status: "ambiguous", candidates };
+        const extract = String(article.extract || "").trim();
         if (!extract) continue;
         return {
           status: "found",
           language: lang,
-          title: String(summary.title || title),
-          description: String(summary.description || top.description || ""),
+          title: String(article.title || title),
+          description: String(top.description || ""),
           extract: extract.slice(0, 14000),
-          url: String(summary.content_urls?.desktop?.page || candidates[0].url)
+          url: "https://" + lang + ".wikipedia.org/wiki/" + encodeURIComponent(String(article.title || title).replace(/ /g, "_"))
         };
       } catch (error) {
         console.warn("Wikipedia lookup failed:", lang, error?.message || error);
