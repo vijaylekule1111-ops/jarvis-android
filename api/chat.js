@@ -102,12 +102,22 @@ function dedupeSearchResults(items) {
     const title = String(item.title || "").trim();
     const titleKey = title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
     if (!url || !title || seenUrls.has(url) || isSocialOrUserGeneratedSource(url)) continue;
+    // News agencies often publish the same event with substantially different
+    // headlines. Compare meaningful event tokens as well as canonical URLs.
     if (accepted.some((prior) => areNearDuplicateHeadlines(prior.title, title))) continue;
     seenUrls.add(url);
     if (titleKey && accepted.some((prior) => prior.titleKey === titleKey)) continue;
     accepted.push({ ...item, url, titleKey });
   }
   return accepted.map(({ titleKey, ...item }) => item);
+}
+
+function hasExactCalendarDate(value) {
+  const text = String(value || "").trim();
+  if (/\b(?:19|20)\d{2}[-/]\d{1,2}[-/]\d{1,2}\b/.test(text)) return true;
+  if (/\b\d{1,2}\s+(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+(?:19|20)\d{2}\b/i.test(text)) return true;
+  if (/\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2},?\s+(?:19|20)\d{2}\b/i.test(text)) return true;
+  return false;
 }
 
 function isMaharashtraPoliticalStory(item) {
@@ -125,13 +135,13 @@ function formatVerifiedSources(results) {
     const safeTitle = String(item.title || "मूळ बातमी").replace(/[\[\]]/g, " ");
     const publisher = item.publisher ? item.publisher.replace(/[\r\n]+/g, " ").trim() : "स्रोताचे नाव उपलब्ध नाही";
     const rawDate = String(item.published || "").trim();
-    const hasExactDate = /\b(?:19|20)\d{2}\b/.test(rawDate);
+    const hasExactDate = hasExactCalendarDate(rawDate);
     const published = hasExactDate
       ? rawDate
       : rawDate
-        ? `अचूक दिनांक उपलब्ध नाही (शोध-नोंदीतील वेळ: ${rawDate})`
+        ? `अचूक प्रकाशन दिनांक उपलब्ध नाही (शोध-नोंदीतील वय: ${rawDate}; ही प्रकाशन तारीख नाही)`
         : "अचूक प्रकाशन दिनांक उपलब्ध नाही";
-    return `${index + 1}. [${safeTitle}](${item.url})\n   वृत्तसंस्था: ${publisher}\n   प्रकाशन दिनांक: ${published}`;
+    return `${index + 1}. ${safeTitle}\n   वृत्तसंस्था: ${publisher}\n   प्रकाशन दिनांक: ${published}\n   मूळ लिंक: ${item.url}`;
   });
   return `महाराष्ट्रातील राजकीय बातम्या — उपलब्ध मूळ स्रोतांवर आधारित\n\n${lines.join("\n\n")}\n\nटीप: मथळे मूळ वृत्तसंस्थेच्या शीर्षकाप्रमाणे ठेवले आहेत. शोध-नोंदीत वर्षासह अचूक दिनांक नसल्यास तो अंदाजाने तयार केलेला नाही. बातम्यांची संख्या पाचपेक्षा कमी असल्यास पुनरावृत्ती किंवा असंबंधित बातम्या जोडलेल्या नाहीत.`;
 }
@@ -309,8 +319,7 @@ export default async function handler(req, res) {
         for (const query of queries) {
           const result = await collect("https://google.serper.dev/news", query);
           if (result.error) lastError = result.error;
-          candidates = result.items;
-          if (candidates.length) break;
+          candidates.push(...result.items);
         }
         // News endpoint can return an empty set for a narrow query. Fall back to
         // ordinary Google results, while keeping the same source verification.
