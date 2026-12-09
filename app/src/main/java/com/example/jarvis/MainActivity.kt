@@ -82,7 +82,7 @@ private val Navy = Color(0xFF050B16)
 private val Panel = Color(0xFF0B1A2B)
 private val Cyan = Color(0xFF45D7FF)
 private val Muted = Color(0xFF9AB4C9)
-private const val JARVIS_API_URL = "https://jarvis-android-fvr64jz5r-vijaylekule1111-opsjarvis-android.vercel.app/api/chat"
+private const val JARVIS_API_URL = "https://jarvis-android-git-bui-05567f-vijaylekule1111-opsjarvis-android.vercel.app/api/chat"
 
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     companion object {
