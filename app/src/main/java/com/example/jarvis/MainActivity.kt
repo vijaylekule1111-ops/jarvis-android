@@ -29,6 +29,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -47,6 +48,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -996,27 +998,43 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             )) {
                 Surface(Modifier.fillMaxSize(), color = screenBackground) {
                     Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+                        Modifier.fillMaxSize().drawBehind {
+                            val w = size.width
+                            val h = size.height
+                            val glow = Color(0xFF11D9EE)
+                            drawRect(Color(0xFF030A16))
+                            for (i in 0..12) {
+                                val x = w * i / 12f
+                                drawLine(glow.copy(alpha = 0.10f), Offset(w * 0.5f, h * 0.24f), Offset(x, h * 0.52f), 1.dp.toPx())
+                                drawLine(glow.copy(alpha = 0.07f), Offset(w * 0.5f, h * 0.52f), Offset(x, h), 1.dp.toPx())
+                            }
+                            for (i in 0..8) {
+                                val y = h * (0.25f + i * 0.055f)
+                                drawLine(glow.copy(alpha = 0.055f), Offset(0f, y), Offset(w, y), 1.dp.toPx())
+                            }
+                            drawRoundRect(glow.copy(alpha = 0.10f), Offset(w * 0.04f, h * 0.13f), androidx.compose.ui.geometry.Size(w * 0.28f, h * 0.19f), androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()), style = Stroke(1.dp.toPx()))
+                            drawRoundRect(glow.copy(alpha = 0.10f), Offset(w * 0.68f, h * 0.13f), androidx.compose.ui.geometry.Size(w * 0.28f, h * 0.19f), androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()), style = Stroke(1.dp.toPx()))
+                            drawOval(accent.copy(alpha = 0.07f), Offset(w * 0.12f, h * 0.39f), androidx.compose.ui.geometry.Size(w * 0.76f, h * 0.18f))
+                        }.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        FuturisticIdentityHeader(BuildConfig.FLAVOR, accent)
+                        Spacer(Modifier.height(16.dp))
+                        HolographicSystemPanel(BuildConfig.FLAVOR, accent)
+                        Spacer(Modifier.height(14.dp))
+                        GlobalIntelligencePanel(BuildConfig.FLAVOR, accent)
+                        Spacer(Modifier.height(12.dp))
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween) {
-                            Surface(color = Color(0xFF092438), shape = RoundedCornerShape(24.dp), shadowElevation = 2.dp) {
-                                Text("●  " + when (BuildConfig.FLAVOR) { "ultron" -> "Ultron • Light"; "maya" -> "Maya • Agni"; "bijli" -> "Bijli • Electricity"; else -> "Jarvis • Thunder" },
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = Color(0xFFEAF6FF), fontSize = 11.sp)
-                            }
+                            Text("SYSTEM TELEMETRY", color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 TextButton(onClick = { soundEffects = !soundEffects }) {
                                     Text(if (soundEffects) "◖))" else "◖×", color = accent, fontSize = 17.sp)
                                 }
                                 TextButton(onClick = { soundEffects = !soundEffects }) {
-                                    Text(if (soundEffects) "Ⅱ" else "▶", color = Color(0xFF243247), fontSize = 17.sp)
+                                    Text(if (soundEffects) "Ⅱ" else "▶", color = Color(0xFF8B9BAA), fontSize = 17.sp)
                                 }
                             }
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        Box(Modifier.fillMaxWidth().height(190.dp), contentAlignment = Alignment.Center) {
-                            Reactor(BuildConfig.FLAVOR, Modifier.size(184.dp))
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                             CoreMetric("CORE OUTPUT", "SIMULATED")
@@ -2306,6 +2324,190 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 private fun LanguageChip(label: String, tag: String, selected: String, onSelect: (String) -> Unit) {
     FilterChip(selected = selected == tag, onClick = { onSelect(tag) },
         label = { Text(label, fontSize = 12.sp) })
+}
+
+
+
+@Composable
+private fun FuturisticIdentityHeader(flavor: String, accent: Color) {
+    val title = when (flavor) { "ultron" -> "U.L.T.R.O.N."; "maya" -> "M.A.Y.A."; "bijli" -> "B.I.J.L.I."; else -> "J.A.R.V.I.S." }
+    val subtitle = when (flavor) { "ultron" -> "ULTRON TACTICAL ASSISTANT"; "maya" -> "MAYA STRATEGIC ASSISTANT"; "bijli" -> "BIJLI PERSONAL ASSISTANT"; else -> "JARVIS COMMAND ASSISTANT" }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(title, color = accent, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
+        Spacer(Modifier.height(7.dp))
+        Canvas(Modifier.size(width = 72.dp, height = 72.dp)) {
+            val w = size.width; val h = size.height
+            drawCircle(Color(0xFF00DDF5).copy(alpha = 0.12f), w * 0.48f)
+            drawRoundRect(Color(0xFF00DDF5), Offset(w*.18f,h*.20f), androidx.compose.ui.geometry.Size(w*.64f,h*.62f), androidx.compose.ui.geometry.CornerRadius(w*.22f), style=Stroke(3.dp.toPx()))
+            drawRoundRect(Color(0xFF00DDF5), Offset(w*.08f,h*.39f), androidx.compose.ui.geometry.Size(w*.12f,h*.24f), androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()))
+            drawRoundRect(Color(0xFF00DDF5), Offset(w*.80f,h*.39f), androidx.compose.ui.geometry.Size(w*.12f,h*.24f), androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()))
+            drawCircle(Color.White, 3.dp.toPx(), Offset(w*.38f,h*.43f))
+            drawCircle(Color.White, 3.dp.toPx(), Offset(w*.62f,h*.43f))
+            drawArc(Color(0xFF00DDF5), 15f, 150f, false, Offset(w*.35f,h*.47f), androidx.compose.ui.geometry.Size(w*.30f,h*.23f), style=Stroke(2.dp.toPx()))
+            drawLine(Color(0xFF00DDF5), Offset(w*.42f,h*.87f), Offset(w*.58f,h*.87f), 3.dp.toPx())
+        }
+        Spacer(Modifier.height(5.dp))
+        Text(subtitle, color = Color(0xFFA8B8D0), fontSize = 10.sp, letterSpacing = 3.sp)
+    }
+}
+
+@Composable
+private fun HolographicSystemPanel(flavor: String, accent: Color) {
+    val transition = rememberInfiniteTransition(label = "hologram-panel")
+    val spin by transition.animateFloat(0f, 360f, infiniteRepeatable(tween(12000, easing = LinearEasing)), label = "holo-spin")
+    val pulse by transition.animateFloat(0.92f, 1.04f, infiniteRepeatable(tween(1400), RepeatMode.Reverse), label = "holo-pulse")
+    val label = when (flavor) { "ultron" -> "ULTRON // FLASH NETWORK"; "maya" -> "MAYA // AGNI NETWORK"; "bijli" -> "BIJLI // ENERGY NETWORK"; else -> "JARVIS // THUNDER NETWORK" }
+    Card(Modifier.fillMaxWidth().height(286.dp), shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xE805101F)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha=.65f))) {
+        Box(Modifier.fillMaxSize()) {
+            Canvas(Modifier.fillMaxSize()) {
+                val w=size.width; val h=size.height
+                for(i in 0..10) drawLine(accent.copy(alpha=.06f), Offset(w*i/10f,0f), Offset(w*i/10f,h), 1.dp.toPx())
+                for(i in 0..8) drawLine(accent.copy(alpha=.05f), Offset(0f,h*i/8f), Offset(w,h*i/8f), 1.dp.toPx())
+                val cx=w/2f; val cy=h*.53f; val r=minOf(w*.31f,h*.43f)*pulse
+                for(i in 0..4) drawCircle(if(i%2==0) accent.copy(alpha=.34f) else Color(0xFF13DFF2).copy(alpha=.42f), r*(.35f+i*.16f), Offset(cx,cy), style=Stroke(if(i==4) 3.dp.toPx() else 1.3.dp.toPx()))
+                drawOval(Color(0xFF19DCEB).copy(alpha=.34f), Offset(cx-r*1.28f,cy-r*.35f), androidx.compose.ui.geometry.Size(r*2.56f,r*.70f), style=Stroke(2.dp.toPx()))
+                val rad=Math.toRadians(spin.toDouble())
+                drawLine(accent,Offset(cx,cy),Offset(cx+kotlin.math.cos(rad).toFloat()*r*1.38f,cy+kotlin.math.sin(rad).toFloat()*r*1.38f),2.5.dp.toPx(),cap=StrokeCap.Round)
+                drawCircle(Color(0xFFB9F8FF),4.dp.toPx(),Offset(cx,cy))
+                drawLine(Color(0xFF1BE6F4).copy(alpha=.55f),Offset(w*.18f,cy),Offset(w*.82f,cy),1.5.dp.toPx())
+            }
+            Column(Modifier.fillMaxWidth().padding(top=10.dp), horizontalAlignment=Alignment.CenterHorizontally) {
+                Text(label, color=accent, fontSize=9.sp, fontWeight=FontWeight.Bold, letterSpacing=1.4.sp)
+                Spacer(Modifier.weight(1f))
+                Text("HOLOGRAPHIC SYSTEM  •  STANDBY", color=Color(0xFF58E9F2), fontSize=8.sp, letterSpacing=1.2.sp)
+                Spacer(Modifier.height(10.dp))
+            }
+            Row(Modifier.fillMaxSize().padding(10.dp), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement=Arrangement.SpaceBetween) {
+                    MiniSignalChart(accent)
+                    Spacer(Modifier.height(72.dp))
+                    MiniSignalChart(accent)
+                }
+                Spacer(Modifier.weight(2f))
+                Column(Modifier.weight(1f), verticalArrangement=Arrangement.SpaceBetween) {
+                    MiniSignalChart(accent)
+                    Spacer(Modifier.height(72.dp))
+                    MiniSignalChart(accent)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniSignalChart(accent: Color) {
+    Canvas(Modifier.fillMaxWidth().height(58.dp)) {
+        drawRect(accent.copy(alpha=.16f), style=Stroke(1.dp.toPx()))
+        val pts=listOf(.12f to .72f,.30f to .42f,.43f to .48f,.62f to .24f,.78f to .70f,.92f to .35f)
+        for(i in 0 until pts.lastIndex) drawLine(Color(0xFF31DDEB),Offset(size.width*pts[i].first,size.height*pts[i].second),Offset(size.width*pts[i+1].first,size.height*pts[i+1].second),2.dp.toPx())
+        for(i in 0..4) drawRect(accent.copy(alpha=.65f),Offset(size.width*(.12f+i*.17f),size.height*(.72f-(i%3)*.13f)),androidx.compose.ui.geometry.Size(size.width*.07f,size.height*(.18f+(i%3)*.13f)))
+    }
+}
+
+@Composable
+private fun GlobalIntelligencePanel(flavor: String, accent: Color) {
+    val transition=rememberInfiniteTransition(label="global-grid")
+    val rotate by transition.animateFloat(0f,360f,infiniteRepeatable(tween(18000,easing=LinearEasing)),label="globe-rotation")
+    val node=when(flavor){"ultron"->"SECURITY NODE";"maya"->"STRATEGY NODE";"bijli"->"EXECUTION NODE";else->"GLOBAL NODE"}
+    Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=Color(0xE805101F)),
+        border=androidx.compose.foundation.BorderStroke(1.dp,accent.copy(alpha=.42f))) {
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                Text("GLOBAL INTELLIGENCE GRID",color=Color(0xFFFFC857),fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.4.sp)
+                Text("● STANDBY",color=Color(0xFF55D9BE),fontSize=9.sp,letterSpacing=1.sp)
+            }
+            Box(Modifier.fillMaxWidth().height(210.dp),contentAlignment=Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val c=center; val r=size.minDimension*.39f
+                    for(i in 0..3) drawCircle(Color(0xFFFFC857).copy(alpha=.22f),r*(.55f+i*.17f),c,style=Stroke(1.2.dp.toPx()))
+                    drawOval(Color(0xFFFFC857).copy(alpha=.45f),Offset(c.x-r,c.y-r*.36f),androidx.compose.ui.geometry.Size(r*2,r*.72f),style=Stroke(1.5.dp.toPx()))
+                    drawOval(Color(0xFF29DCEB).copy(alpha=.32f),Offset(c.x-r*.43f,c.y-r),androidx.compose.ui.geometry.Size(r*.86f,r*2),style=Stroke(1.2.dp.toPx()))
+                    val a=Math.toRadians(rotate.toDouble())
+                    drawLine(Color(0xFFFFC857),c,Offset(c.x+kotlin.math.cos(a).toFloat()*r,c.y+kotlin.math.sin(a).toFloat()*r),2.dp.toPx())
+                    drawCircle(Color(0xFFFFC857),3.dp.toPx(),c)
+                }
+                Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                    Text("EARTH",color=Color.White,fontSize=17.sp,fontWeight=FontWeight.Bold,letterSpacing=3.sp)
+                    Text("• $node",color=Color(0xFFFFC857),fontSize=9.sp,letterSpacing=1.6.sp)
+                }
+                Text("NORTH / 90°",Modifier.align(Alignment.TopStart).padding(top=18.dp),color=Color(0xFFC8A94E),fontSize=7.sp)
+                Text("SOUTH / 90°",Modifier.align(Alignment.BottomEnd).padding(bottom=16.dp),color=Color(0xFFC8A94E),fontSize=7.sp)
+            }
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+                listOf("WEB INTEL" to "READY","VISION" to "LOCAL AI","TEAM LINK" to "4 NODES").forEach { item ->
+                    Column(Modifier.weight(1f).background(Color(0xFF08283A),RoundedCornerShape(9.dp)).padding(9.dp)) {
+                        Text(item.first,color=Color(0xFFC8A94E),fontSize=7.sp,letterSpacing=.8.sp)
+                        Spacer(Modifier.height(8.dp))
+                        Text(item.second,color=Color(0xFFEAF8FF),fontSize=9.sp,fontWeight=FontWeight.Bold)
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text("SYSTEM: SYSTEM STANDBY",color=Color(0xFF8FAFC0),fontSize=8.sp,letterSpacing=1.sp)
+        }
+    }
+}
+
+@Composable
+private fun DigitalTelemetryPanel(flavor: String, accent: Color) {
+    val transition = rememberInfiniteTransition(label = "digital-telemetry")
+    val sweep by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Reverse),
+        label = "telemetry-sweep"
+    )
+    val title = when (flavor) {
+        "ultron" -> "ULTRON // TACTICAL NETWORK"
+        "maya" -> "MAYA // STRATEGIC NEURAL GRID"
+        "bijli" -> "BIJLI // EXECUTION POWER GRID"
+        else -> "JARVIS // COMMAND INTERFACE"
+    }
+    val node = when (flavor) {
+        "ultron" -> "SECURITY NODE"
+        "maya" -> "STRATEGY NODE"
+        "bijli" -> "EXECUTION NODE"
+        else -> "COORDINATION NODE"
+    }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF061B2A)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.48f))
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(title, color = accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                Text("● LINK ACTIVE", color = Color(0xFF62E6C4), fontSize = 8.sp, letterSpacing = 0.8.sp)
+            }
+            Spacer(Modifier.height(9.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("CORE" to "READY", "NODE" to node, "MODE" to "ONLINE").forEach { item ->
+                    Column(
+                        Modifier.weight(1f).background(Color(0xFF0A2B3E), RoundedCornerShape(7.dp)).padding(7.dp)
+                    ) {
+                        Text(item.first, color = Color(0xFF6F9DB2), fontSize = 7.sp, letterSpacing = 1.sp)
+                        Text(item.second, color = Color(0xFFE4F8FF), fontSize = if (item.second.length > 10) 7.sp else 9.sp,
+                            fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+                }
+            }
+            Spacer(Modifier.height(9.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("DATA STREAM", color = Color(0xFF6F9DB2), fontSize = 7.sp, letterSpacing = 1.sp)
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.weight(1f).height(5.dp).background(Color(0xFF102F42), RoundedCornerShape(5.dp))) {
+                    Box(Modifier.fillMaxWidth(sweep.coerceIn(0.12f, 1f)).fillMaxHeight()
+                        .background(accent, RoundedCornerShape(5.dp)))
+                }
+                Spacer(Modifier.width(8.dp))
+                Text("SYNC", color = accent, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
 }
 
 @Composable
