@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.location.LocationManager
 import android.net.Uri
 import android.provider.MediaStore
@@ -110,6 +111,22 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private val pendingTeamQuestionPackages = mutableMapOf<String, String>()
     private val pendingTeamStatusIds = mutableMapOf<String, String>()
     private val pendingTeamStatusPackages = mutableMapOf<String, String>()
+    private val teamStatusReplyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != TeamStatusIpcReceiver.ACTION_REPLY) return
+            val messageId = intent.getStringExtra(TeamStatusIpcReceiver.EXTRA_MESSAGE_ID) ?: return
+            val senderPackage = intent.getStringExtra(TeamStatusIpcReceiver.EXTRA_SENDER_PACKAGE) ?: return
+            val reply = intent.getStringExtra(TeamStatusIpcReceiver.EXTRA_REPLY_TEXT) ?: return
+            val expectedPackage = pendingTeamStatusPackages[messageId] ?: return
+            if (senderPackage != expectedPackage) return
+            runOnUiThread {
+                pendingExternalMessageId = messageId
+                pendingIncomingMessageId = messageId
+                pendingExternalSender = senderPackage
+                pendingExternalCommand = "__INTERAPP_REPLY__:$reply"
+            }
+        }
+    }
     private val teamStatusReplies = mutableMapOf<String, String>()
     private var teamQuestionReceived = 0
     private var activeTeamQuestion: String? = null
@@ -201,6 +218,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ContextCompat.registerReceiver(
+            this,
+            teamStatusReplyReceiver,
+            IntentFilter(TeamStatusIpcReceiver.ACTION_REPLY),
+            TeamStatusIpcReceiver.INTERASSISTANT_PERMISSION,
+            null,
+            ContextCompat.RECEIVER_EXPORTED
+        )
         applyImmersiveHudMode()
         pendingExternalCommand = intent.getStringExtra(EXTRA_VOICE_COMMAND)
         pendingIncomingReplyTo = intent.getStringExtra(EXTRA_REPLY_TO_PACKAGE)
@@ -832,7 +857,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         val probe = "LIVE TEAM STATUS CHECK. Reply only with your own app identity, received message ID, and local processing status. Do not describe other assistants or claim their status."
                         dispatchPool.execute {
                             try {
-                                sendAssistantCommand(packageName, assistantId, probe, "com.example.jarvis", messageId)
+                                sendTeamStatusProbe(packageName, messageId)
                                 dispatchHandler.post {
                                     messages = messages + ("JARVIS • DISPATCH" to "$name request dispatched (${messageId.take(8)}).")
                                 }
@@ -1858,6 +1883,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun sendTeamStatusProbe(packageName: String, messageId: String) {
+        val probe = Intent(TeamStatusIpcReceiver.ACTION_PROBE).apply {
+            component = ComponentName(packageName, "com.example.jarvis.TeamStatusIpcReceiver")
+            putExtra(TeamStatusIpcReceiver.EXTRA_MESSAGE_ID, messageId)
+            putExtra(TeamStatusIpcReceiver.EXTRA_REPLY_TO, "com.example.jarvis")
+        }
+        sendBroadcast(probe, TeamStatusIpcReceiver.INTERASSISTANT_PERMISSION)
+    }
+
     private fun sendAssistantCommand(packageName: String, assistant: String, command: String, replyToPackage: String? = null, messageId: String = java.util.UUID.randomUUID().toString()): String {
         // Launch the known exported activity explicitly. This avoids package-visibility
         // lookup failures on Android while keeping each flavor's application ID distinct.
@@ -2511,6 +2545,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         startupAudioTrack = null
         offlineQwen?.close()
         offlineQwen = null
+        runCatching { unregisterReceiver(teamStatusReplyReceiver) }
         super.onDestroy()
     }
 }

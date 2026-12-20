@@ -48,6 +48,12 @@
         <activity android:name=".IronManHudActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".MainActivity" android:exported="true"
             android:permission="com.example.jarvis.permission.INTERASSISTANT" />
+        <receiver android:name=".TeamStatusIpcReceiver" android:enabled="true" android:exported="true"
+            android:permission="com.example.jarvis.permission.INTERASSISTANT">
+            <intent-filter>
+                <action android:name="com.example.jarvis.TEAM_STATUS_PROBE" />
+            </intent-filter>
+        </receiver>
         <activity android:name=".LauncherActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
