@@ -381,28 +381,23 @@ export default async function handler(req, res) {
 
   if (personInfoRequest) {
     const wiki = await fetchWikipediaProfile();
-    if (wiki.status === "ambiguous") {
-      const choices = wiki.candidates.map((item, index) =>
-        String(index + 1) + ". " + item.title + (item.description ? " — " + item.description : "") + "\n   " + item.url
-      ).join("\n");
-      return res.status(200).json({ reply: "विकिपीडियावर एकापेक्षा अधिक जुळणारे लेख सापडले. योग्य व्यक्ती निवडण्यासाठी कृपया पर्याय क्रमांक सांगा.\n\n" + choices });
+    // Wikipedia is a useful background source, not a gatekeeper for person research.
+    // If it is missing or ambiguous, continue to the general web-search provider.
+    if (wiki.status === "found") {
+      safeMessages.push({
+        role: "system",
+        content: [
+          "WIKIPEDIA BACKGROUND SOURCE: Treat this as one secondary/background source, not as the sole authority.",
+          "Use only details present in this extract when referring to Wikipedia. Prefer official records and independent reputable reporting for dates, elected offices, election results, parliamentary activity, and allegations.",
+          "Do not invent facts or treat allegations as established facts. Clearly identify the source and date when available.",
+          "Wikipedia edition: " + (wiki.language === "mr" ? "Marathi" : "English"),
+          "Article: " + wiki.title,
+          "Description: " + (wiki.description || "not provided"),
+          "Exact article URL: " + wiki.url,
+          "Article extract:\n" + wiki.extract
+        ].join("\n\n")
+      });
     }
-    if (wiki.status === "not_found") {
-      return res.status(200).json({ reply: "मराठी आणि इंग्रजी विकिपीडियावर या नावाशी जुळणारा लेख सापडला नाही. कृपया व्यक्तीचे पूर्ण नाव किंवा त्यांचे पद/क्षेत्र सांगा. अप्रमाणित माहिती तयार करून दिलेली नाही." });
-    }
-    safeMessages.push({
-      role: "system",
-      content: [
-        "WIKIPEDIA ARTICLE SOURCE: Use only the following Wikipedia article extract for factual details about the requested person.",
-        "Summarize the available article in natural Marathi using numbered points. Include only details actually present in the extract. Do not invent birth dates, education, positions, election results, achievements, allegations, or local development works.",
-        "If the article has limited information, state that Wikipedia's available article is limited. Distinguish contested or alleged matters as the article does. The article may change over time.",
-        "Wikipedia edition: " + (wiki.language === "mr" ? "Marathi" : "English"),
-        "Article: " + wiki.title,
-        "Description: " + (wiki.description || "not provided"),
-        "Exact article URL: " + wiki.url,
-        "Article extract:\n" + wiki.extract
-      ].join("\n\n")
-    });
   }
 
   async function fetchLiveSearch() {
@@ -410,7 +405,7 @@ export default async function handler(req, res) {
       // Free public-knowledge fallback: routine factual lookups can still use
       // Wikimedia without a Serper account or API key. This is not a substitute
       // for live news, image search, or comprehensive web research.
-      if (!newsTopic && !needsImageSearch && !personInfoRequest) {
+      if (!newsTopic && !needsImageSearch) {
         const wiki = await fetchWikipediaProfile();
         if (wiki.status === "found") {
           console.info("Public knowledge diagnostic:", JSON.stringify({
@@ -435,8 +430,14 @@ export default async function handler(req, res) {
       return { provider: null, results: [], error: "SERPER_API_KEY is not configured; public knowledge fallback did not return a usable result", reason: "missing_key" };
     }
 
+    const personSearchSubject = personInfoRequest ? wikipediaSearchQuery(latestUserMessage) : "";
     const queries = personInfoRequest
-      ? [latestUserMessage.slice(0, 500), `${latestUserMessage.slice(0, 180)} official biography parliamentary profile`, `${latestUserMessage.slice(0, 180)} Lok Sabha Rajya Sabha election record`]
+      ? [
+          personSearchSubject || latestUserMessage.slice(0, 180),
+          `${personSearchSubject} official biography Parliament India`,
+          `${personSearchSubject} site:sansad.in OR site:loksabha.nic.in`,
+          `${personSearchSubject} site:eci.gov.in election affidavit results`
+        ]
       : maharashtraPoliticalNews
       ? [
           "Maharashtra political news latest assembly government ministers parties",
