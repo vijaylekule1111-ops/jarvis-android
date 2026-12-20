@@ -1635,18 +1635,37 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun startStartupTeamWelcome() {
-        val script = JSONArray()
-        val introductions = listOf(
-            "com.example.jarvis" to "I am JARVIS. I am ready to work, Boss.",
-            "com.example.ultron" to "I am ULTRON. Like JARVIS, I am also ready to work.",
-            "com.example.maya" to "I am MAYA. I am also ready to help you, Boss.",
-            "com.example.bijli" to "सब तैयार हैं, तो मैं भी ready हूँ!",
-            // Return the foreground to JARVIS after BIJLI's final startup greeting.
-            "com.example.jarvis" to "All systems are online. I am back at the command console, Boss. Awaiting your instructions."
+        // Run a foreground, one-app-at-a-time startup tour. Each assistant speaks
+        // before handing the foreground to the next app; JARVIS is always last.
+        val team = listOf(
+            "com.example.ultron" to ("ULTRON" to "I am ULTRON. Security systems are ready, Boss."),
+            "com.example.maya" to ("MAYA" to "I am MAYA. Strategy and research systems are ready, Boss."),
+            "com.example.bijli" to ("BIJLI" to "BIJLI is ready for execution, Boss.")
         )
-        introductions.forEach { (packageName, line) ->
-            script.put(JSONObject().put("package", packageName).put("line", line))
+        val available = team.filter { (packageName, _) ->
+            packageManager.getLaunchIntentForPackage(packageName) != null
         }
+        val unavailable = team.filterNot { (packageName, _) ->
+            packageManager.getLaunchIntentForPackage(packageName) != null
+        }.map { it.second.first }
+        val script = JSONArray()
+        script.put(JSONObject()
+            .put("package", "com.example.jarvis")
+            .put("line", "JARVIS command console initialized. Starting the team in sequence."))
+        available.forEach { (packageName, identityAndLine) ->
+            script.put(JSONObject().put("package", packageName).put("line", identityAndLine.second))
+        }
+        val report = buildString {
+            append("Team startup sequence completed. ")
+            append("JARVIS: READY. ")
+            append("ULTRON, MAYA and BIJLI launch checks: ")
+            append(team.joinToString("; ") { (packageName, identityAndLine) ->
+                "${identityAndLine.first}: " + if (available.any { it.first == packageName }) "LAUNCHABLE" else "NOT INSTALLED OR NOT LAUNCHABLE"
+            })
+            if (unavailable.isNotEmpty()) append(". Missing assistants: ${unavailable.joinToString(", ")}")
+            append(". I am back at the JARVIS command console, Boss. Awaiting your instructions.")
+        }
+        script.put(JSONObject().put("package", "com.example.jarvis").put("line", report))
         speakTeamTurn(script.toString(), 0)
     }
 
