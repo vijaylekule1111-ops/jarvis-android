@@ -107,6 +107,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var teamLanguageTag: String = "hi-IN"
     private var councilTranscript by mutableStateOf<List<Pair<String, String>>>(emptyList())
     private val pendingTeamQuestionIds = mutableMapOf<String, String>()
+    private val pendingTeamStatusIds = mutableMapOf<String, String>()
+    private val teamStatusReplies = mutableMapOf<String, String>()
     private var teamQuestionReceived = 0
     private var activeTeamQuestion: String? = null
     private var tts: TextToSpeech? = null
@@ -619,9 +621,18 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     val reply = command.substringAfter(":").trim()
                     val sender = pendingExternalSender?.substringAfterLast(".")?.uppercase(Locale.ROOT) ?: "ASSISTANT"
                     val messageId = pendingExternalMessageId?.take(8)?.let { " • $it" } ?: ""
+                    val statusAssistantName = pendingExternalMessageId?.let { pendingTeamStatusIds.remove(it) }
                     val correlatedTeamName = pendingExternalMessageId?.let { pendingTeamQuestionIds.remove(it) }
                     messages = messages + ("$sender REPLY$messageId" to reply)
-                    if (correlatedTeamName != null) {
+                    if (statusAssistantName != null) {
+                        teamStatusReplies[statusAssistantName] = reply
+                        status = "TEAM STATUS • ${teamStatusReplies.size}/3 REPLIES"
+                        if (pendingTeamStatusIds.isEmpty()) {
+                            messages = messages + ("JARVIS • TEAM STATUS" to "All dispatched assistants have returned correlated replies: ${teamStatusReplies.keys.sorted().joinToString(", ")}.")
+                            status = "TEAM STATUS • COMPLETE"
+                        }
+                        speak("$statusAssistantName has returned its status reply.", language)
+                    } else if (correlatedTeamName != null) {
                         teamQuestionReceived += 1
                         councilTranscript = councilTranscript + (correlatedTeamName to reply)
                         status = "TEAM ANSWERS • $teamQuestionReceived/3"
@@ -768,29 +779,36 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Triple("MAYA", "com.example.maya", "maya"),
                         Triple("BIJLI", "com.example.bijli", "bijli")
                     )
-                    messages = messages + ("YOU" to command) + ("JARVIS" to "Sending live status requests to all three specialist apps. Waiting for their actual replies...")
+                    pendingTeamStatusIds.clear()
+                    teamStatusReplies.clear()
+                    messages = messages + ("YOU" to command) + ("JARVIS" to "Dispatching independent status probes to ULTRON, MAYA and BIJLI in one fan-out. Waiting for correlated replies...")
                     input = ""
-                    status = "TEAM STATUS • CONTACTING SPECIALISTS"
-                    messages = messages + ("JARVIS" to "I will contact each assistant one at a time so Android can open each app and deliver its request.")
+                    status = "TEAM STATUS • PARALLEL DISPATCH"
                     val dispatchResults = mutableListOf<String>()
-                    val dispatchHandler = android.os.Handler(mainLooper)
-                    targets.forEachIndexed { index, target ->
-                        val (name, packageName, assistantId) = target
-                        dispatchHandler.postDelayed({
-                            val probe = "LIVE TEAM STATUS CHECK. This is a direct message from JARVIS. Reply briefly as $name and confirm that this app received and processed this message. Do not claim another assistant is online. If you cannot answer, return the actual error."
-                            try {
-                                val messageId = sendAssistantCommand(packageName, assistantId, probe, "com.example.jarvis")
-                                dispatchResults.add("$name request sent (${messageId.take(8)}).")
-                            } catch (error: Exception) {
-                                dispatchResults.add("$name could not be contacted: ${error.message ?: "launch failed"}.")
-                            }
-                            if (index == targets.lastIndex) {
-                                val dispatchSummary = dispatchResults.joinToString(" ")
-                                messages = messages + ("JARVIS" to "$dispatchSummary Actual online status will be confirmed only when each app's correlated reply arrives.")
-                                speak("I have contacted ULTRON, MAYA and BIJLI one by one. I will report only the replies that return.", language)
-                            }
-                        }, index * 2500L)
+                    // Dispatch all three explicit package-targeted requests immediately.
+                    // Each APK has its own application ID/process; no artificial 2.5s serial delay.
+                    targets.forEach { (name, packageName, assistantId) ->
+                        val probe = "LIVE TEAM STATUS CHECK. This is a direct message from JARVIS. Reply briefly as $name and confirm that this app received and processed this message. Do not claim another assistant is online. If you cannot answer, return the actual error."
+                        try {
+                            val messageId = sendAssistantCommand(packageName, assistantId, probe, "com.example.jarvis")
+                            pendingTeamStatusIds[messageId] = name
+                            dispatchResults.add("$name dispatched (${messageId.take(8)}).")
+                        } catch (error: Exception) {
+                            dispatchResults.add("$name dispatch failed: ${error.message ?: "launch failed"}.")
+                        }
                     }
+                    messages = messages + ("JARVIS" to dispatchResults.joinToString(" ") + " Each result will be tracked independently.")
+                    // Report only endpoints that have not replied by the deadline.
+                    android.os.Handler(mainLooper).postDelayed({
+                        val missing = pendingTeamStatusIds.values.distinct()
+                        if (missing.isNotEmpty()) {
+                            messages = messages + ("JARVIS • TIMEOUT" to "No correlated reply received from: ${missing.joinToString(", ")}. Other assistants' replies remain valid.")
+                            status = "TEAM STATUS • PARTIAL RESPONSE"
+                        } else if (teamStatusReplies.isNotEmpty()) {
+                            status = "TEAM STATUS • ALL REPLIES RECEIVED"
+                        }
+                    }, 5000L)
+                    speak("I have dispatched requests to all three assistants. I will report each actual reply independently.", language)
                     return
                 }
 
