@@ -2702,127 +2702,109 @@ private fun AssistantCoreShowcase(flavor: String, isProcessing: Boolean) {
     val accent = when (flavor) {
         "ultron" -> Color(0xFFFF3D4F)
         "maya" -> Color(0xFFFF7138)
-        "bijli" -> Color(0xFFFFC94A)
-        else -> Color(0xFF45D7FF)
+        "bijli" -> Color(0xFF9B72FF)
+        else -> Color(0xFF00E5FF)
+    }
+    val secondary = when (flavor) {
+        "ultron" -> Color(0xFFFFD166)
+        "maya" -> Color(0xFFFFB347)
+        "bijli" -> Color(0xFF62E8FF)
+        else -> Color(0xFF64AFFF)
     }
     val title = when (flavor) {
-        "ultron" -> "ULTRON"
-        "maya" -> "MAYA"
-        "bijli" -> "BIJLI"
-        else -> "JARVIS"
+        "ultron" -> "ULTRON // DEFENCE GRID"
+        "maya" -> "MAYA // AGNI INTELLIGENCE"
+        "bijli" -> "BIJLI // ENERGY NETWORK"
+        else -> "JARVIS // COMMAND CORE"
     }
-    val subtitle = when (flavor) {
-        "ultron" -> "CYBER SECURITY CORE"
-        "maya" -> "STRATEGIC INTELLIGENCE CORE"
-        "bijli" -> "EXECUTION POWER CORE"
-        else -> "THUNDER POWER CORE"
-    }
-    val pulse by rememberInfiniteTransition(label = "assistant-core-pulse").animateFloat(
-        initialValue = 0.88f,
-        targetValue = 1.08f,
-        animationSpec = infiniteRepeatable(
-            tween(if (isProcessing) 520 else 1450),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "core-pulse"
-    )
-    Card(
-        modifier = Modifier.fillMaxWidth().height(190.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF061321)),
-        shape = RoundedCornerShape(22.dp)
-    ) {
+    val motion = rememberInfiniteTransition(label = "holographic-command-center")
+    val rotation by motion.animateFloat(0f, 360f,
+        animationSpec = infiniteRepeatable(tween(if (isProcessing) 4200 else 12000, easing = LinearEasing)),
+        label = "hologram-rotation")
+    val pulse by motion.animateFloat(0.82f, 1.08f,
+        animationSpec = infiniteRepeatable(tween(if (isProcessing) 520 else 1500), RepeatMode.Reverse),
+        label = "hologram-pulse")
+    val scan by motion.animateFloat(0f, 1f,
+        animationSpec = infiniteRepeatable(tween(if (isProcessing) 1500 else 3200, easing = LinearEasing), RepeatMode.Restart),
+        label = "hologram-scan")
+    Card(Modifier.fillMaxWidth().height(252.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF020B14)),
+        shape = RoundedCornerShape(18.dp)) {
         Box(Modifier.fillMaxSize()) {
             Canvas(Modifier.fillMaxSize()) {
-                drawRect(Color(0xFF030914))
-                val cx = size.width * 0.5f
-                val cy = size.height * 0.43f
-                val radius = size.minDimension * 0.31f * pulse
-                val center = androidx.compose.ui.geometry.Offset(cx, cy)
-                drawCircle(accent.copy(alpha = 0.08f), radius * 1.75f, center)
-                drawCircle(accent.copy(alpha = 0.13f), radius * 1.35f, center)
-                when (flavor) {
-                    "ultron" -> {
-                        val shield = androidx.compose.ui.graphics.Path().apply {
-                            moveTo(cx, cy - radius * 1.12f)
-                            lineTo(cx + radius * 0.92f, cy - radius * 0.68f)
-                            lineTo(cx + radius * 0.76f, cy + radius * 0.42f)
-                            quadraticBezierTo(cx, cy + radius * 1.35f, cx - radius * 0.76f, cy + radius * 0.42f)
-                            lineTo(cx - radius * 0.92f, cy - radius * 0.68f)
-                            close()
-                        }
-                        drawPath(shield, accent.copy(alpha = 0.92f), style = Stroke(3.dp.toPx()))
-                        drawCircle(accent.copy(alpha = 0.20f), radius * 0.38f, center)
-                        drawCircle(accent, radius * 0.20f, center, style = Stroke(3.dp.toPx()))
-                        drawLine(accent, androidx.compose.ui.geometry.Offset(cx, cy + radius * 0.18f), androidx.compose.ui.geometry.Offset(cx, cy + radius * 0.50f), 3.dp.toPx())
+                val w = size.width
+                val h = size.height
+                val cx = w * 0.5f
+                val cy = h * 0.52f
+                val r = size.minDimension * 0.245f
+                drawRect(Color(0xFF020B14))
+                for (i in 0..10) {
+                    val x = w * i / 10f
+                    drawLine(accent.copy(alpha = 0.055f), Offset(x, 0f), Offset(x, h), 0.7.dp.toPx())
+                }
+                for (i in 0..7) {
+                    val y = h * i / 7f
+                    drawLine(accent.copy(alpha = 0.055f), Offset(0f, y), Offset(w, y), 0.7.dp.toPx())
+                }
+                drawRect(accent.copy(alpha = 0.22f), Offset(7.dp.toPx(), 7.dp.toPx()),
+                    androidx.compose.ui.geometry.Size(w - 14.dp.toPx(), h - 14.dp.toPx()), style = Stroke(1.dp.toPx()))
+                val panelW = w * 0.245f
+                val panelH = h * 0.27f
+                val panels = listOf(Offset(w * 0.035f, h * 0.13f), Offset(w * 0.72f, h * 0.13f),
+                    Offset(w * 0.035f, h * 0.61f), Offset(w * 0.72f, h * 0.61f))
+                panels.forEachIndexed { index, p ->
+                    drawRect(accent.copy(alpha = 0.045f), p, androidx.compose.ui.geometry.Size(panelW, panelH))
+                    drawRect(accent.copy(alpha = 0.48f), p, androidx.compose.ui.geometry.Size(panelW, panelH), style = Stroke(1.dp.toPx()))
+                    for (j in 1..3) {
+                        val yy = p.y + panelH * j / 4f
+                        drawLine(accent.copy(alpha = 0.14f), Offset(p.x + 5.dp.toPx(), yy), Offset(p.x + panelW - 5.dp.toPx(), yy), 0.7.dp.toPx())
                     }
-                    "maya" -> {
-                        for (i in 0..7) {
-                            val angle = Math.toRadians(i * 45.0)
-                            val inner = radius * 0.28f
-                            val outer = radius * (1.05f + (i % 2) * 0.22f)
-                            drawLine(
-                                accent.copy(alpha = 0.70f),
-                                androidx.compose.ui.geometry.Offset(cx + kotlin.math.cos(angle).toFloat() * inner, cy + kotlin.math.sin(angle).toFloat() * inner),
-                                androidx.compose.ui.geometry.Offset(cx + kotlin.math.cos(angle).toFloat() * outer, cy + kotlin.math.sin(angle).toFloat() * outer),
-                                2.dp.toPx()
-                            )
-                        }
-                        val flame = androidx.compose.ui.graphics.Path().apply {
-                            moveTo(cx, cy - radius)
-                            quadraticBezierTo(cx + radius * 0.92f, cy - radius * 0.10f, cx, cy + radius * 0.92f)
-                            quadraticBezierTo(cx - radius * 0.92f, cy - radius * 0.10f, cx, cy - radius)
-                            close()
-                        }
-                        drawPath(flame, accent.copy(alpha = 0.16f))
-                        drawPath(flame, accent, style = Stroke(2.5.dp.toPx()))
+                    val points = (0..9).map { j ->
+                        Offset(p.x + panelW * (0.08f + j * 0.092f),
+                            p.y + panelH * (0.56f + kotlin.math.sin(j * 0.82 + rotation * 0.025 + index).toFloat() * 0.22f))
                     }
-                    "bijli" -> {
-                        val bolt = androidx.compose.ui.graphics.Path().apply {
-                            moveTo(cx + radius * 0.18f, cy - radius * 1.05f)
-                            lineTo(cx - radius * 0.48f, cy + radius * 0.02f)
-                            lineTo(cx - radius * 0.04f, cy + radius * 0.02f)
-                            lineTo(cx - radius * 0.22f, cy + radius * 0.98f)
-                            lineTo(cx + radius * 0.52f, cy - radius * 0.18f)
-                            lineTo(cx + radius * 0.10f, cy - radius * 0.18f)
-                            close()
-                        }
-                        drawRoundRect(
-                            accent.copy(alpha = 0.10f),
-                            androidx.compose.ui.geometry.Offset(cx - radius * 0.86f, cy - radius * 1.15f),
-                            androidx.compose.ui.geometry.Size(radius * 1.72f, radius * 2.3f),
-                            androidx.compose.ui.geometry.CornerRadius(24.dp.toPx()),
-                            style = Stroke(2.dp.toPx())
-                        )
-                        drawPath(bolt, accent.copy(alpha = 0.22f))
-                        drawPath(bolt, accent, style = Stroke(3.dp.toPx()))
-                    }
-                    else -> {
-                        for (ring in 1..4) {
-                            drawCircle(
-                                accent.copy(alpha = 0.22f + ring * 0.08f),
-                                radius * ring / 4f,
-                                center,
-                                style = Stroke(if (ring == 4) 3.dp.toPx() else 1.4.dp.toPx())
-                            )
-                        }
-                        drawCircle(accent.copy(alpha = 0.15f), radius * 0.42f, center)
-                        drawLine(accent, androidx.compose.ui.geometry.Offset(cx - radius * 1.2f, cy), androidx.compose.ui.geometry.Offset(cx + radius * 1.2f, cy), 1.5.dp.toPx())
-                        drawLine(accent, androidx.compose.ui.geometry.Offset(cx, cy - radius * 1.2f), androidx.compose.ui.geometry.Offset(cx, cy + radius * 1.2f), 1.5.dp.toPx())
+                    for (j in 0 until points.lastIndex) drawLine(secondary.copy(alpha = 0.82f), points[j], points[j + 1], 1.3.dp.toPx())
+                    for (j in 0..4) {
+                        val bh = panelH * (0.12f + ((j + index) % 4) * 0.12f)
+                        drawRect(accent.copy(alpha = 0.48f), Offset(p.x + panelW * (0.12f + j * 0.16f), p.y + panelH - bh - 4.dp.toPx()),
+                            androidx.compose.ui.geometry.Size(panelW * 0.07f, bh))
                     }
                 }
-                drawCircle(accent.copy(alpha = 0.8f), 3.dp.toPx(), center)
+                drawCircle(accent.copy(alpha = 0.08f), r * 2.35f * pulse, Offset(cx, cy))
+                drawCircle(secondary.copy(alpha = 0.10f), r * 1.75f, Offset(cx, cy))
+                for (ring in 1..5) drawCircle((if (ring % 2 == 0) secondary else accent).copy(alpha = 0.22f + ring * 0.035f),
+                    r * ring / 2.8f, Offset(cx, cy), style = Stroke(if (ring == 5) 2.dp.toPx() else 1.dp.toPx()))
+                drawOval(accent.copy(alpha = 0.62f), Offset(cx - r * 0.72f, cy - r * 1.32f),
+                    androidx.compose.ui.geometry.Size(r * 1.44f, r * 2.64f), style = Stroke(1.3.dp.toPx()))
+                drawOval(secondary.copy(alpha = 0.55f), Offset(cx - r * 1.32f, cy - r * 0.48f),
+                    androidx.compose.ui.geometry.Size(r * 2.64f, r * 0.96f), style = Stroke(1.2.dp.toPx()))
+                drawArc(accent, rotation, 82f, false, Offset(cx-r*1.65f,cy-r*1.65f),
+                    androidx.compose.ui.geometry.Size(r*3.3f,r*3.3f), style=Stroke(3.dp.toPx(), cap=StrokeCap.Round))
+                drawArc(secondary, -rotation * 0.72f, 48f, false, Offset(cx-r*1.85f,cy-r*1.85f),
+                    androidx.compose.ui.geometry.Size(r*3.7f,r*3.7f), style=Stroke(1.6.dp.toPx(), cap=StrokeCap.Round))
+                val beamY = cy - r * 1.45f + r * 2.9f * scan
+                drawLine(secondary.copy(alpha = 0.72f), Offset(cx-r*1.8f, beamY), Offset(cx+r*1.8f, beamY), 1.2.dp.toPx())
+                for (i in 0..11) {
+                    val a = Math.toRadians(i * 30.0 + rotation)
+                    val orbit = r * (1.48f + (i % 3) * 0.12f)
+                    val node = Offset(cx + kotlin.math.cos(a).toFloat()*orbit, cy + kotlin.math.sin(a).toFloat()*orbit)
+                    drawCircle(if (i % 3 == 0) Color.White else secondary, if (i % 3 == 0) 2.5.dp.toPx() else 1.7.dp.toPx(), node)
+                }
+                drawCircle(accent.copy(alpha = 0.24f), r * 0.74f * pulse, Offset(cx, cy))
+                drawCircle(secondary.copy(alpha = 0.9f), r * 0.46f, Offset(cx, cy), style = Stroke(2.dp.toPx()))
+                drawCircle(Color.White.copy(alpha = 0.9f), 3.dp.toPx(), Offset(cx, cy))
+                val corners = listOf(Offset(12.dp.toPx(),12.dp.toPx()),Offset(w-12.dp.toPx(),12.dp.toPx()),
+                    Offset(12.dp.toPx(),h-12.dp.toPx()),Offset(w-12.dp.toPx(),h-12.dp.toPx()))
+                corners.forEach { c ->
+                    drawLine(accent.copy(alpha=0.7f), Offset(c.x,c.y), Offset(c.x+if(c.x<w/2) 12.dp.toPx() else -12.dp.toPx(),c.y), 1.5.dp.toPx())
+                    drawLine(accent.copy(alpha=0.7f), Offset(c.x,c.y), Offset(c.x,c.y+if(c.y<h/2) 12.dp.toPx() else -12.dp.toPx()), 1.5.dp.toPx())
+                }
             }
-            Column(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 13.dp)) {
-                Text(title, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                Text(subtitle, color = accent, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.3.sp)
-            }
-            Text(
-                if (isProcessing) "CORE ACTIVE • SCANNING" else "CORE ONLINE • STANDBY",
-                color = accent.copy(alpha = 0.88f),
-                fontSize = 8.sp,
-                letterSpacing = 0.8.sp,
-                modifier = Modifier.align(Alignment.TopStart).padding(13.dp)
-            )
+            Text(title, color = accent, fontSize = 8.sp, fontWeight = FontWeight.Bold,
+                letterSpacing = 1.2.sp, modifier = Modifier.align(Alignment.TopCenter).padding(top = 9.dp))
+            Text(if (isProcessing) "LIVE ANALYSIS • ACTIVE SCAN" else "HOLOGRAPHIC SYSTEM • STANDBY",
+                color = secondary, fontSize = 7.sp, letterSpacing = 0.8.sp,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
         }
     }
 }
