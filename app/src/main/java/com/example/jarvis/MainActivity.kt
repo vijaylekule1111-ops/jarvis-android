@@ -376,7 +376,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         "bijli" -> "BIJLI"
                         else -> "ASSISTANT"
                     }
-                    val probeReply = "$assistantName status: Active. Message received and processed."
+                    val probeId = pendingIncomingMessageId?.take(8) ?: "unavailable"
+                    val processedAt = System.currentTimeMillis()
+                    val probeReply = "$assistantName status: Active. Probe ID: $probeId. Received and processed at epoch-ms $processedAt."
                     messages = messages + ("YOU" to command) + (assistantName to probeReply)
                     input = ""
                     status = "TEAM STATUS • ACTIVE"
