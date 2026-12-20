@@ -1105,6 +1105,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             letterSpacing = 3.sp)
                         Spacer(Modifier.height(24.dp))
                         Reactor(BuildConfig.FLAVOR, output = if (isLoading) 100f else 78f, isProcessing = isLoading)
+                        Spacer(Modifier.height(10.dp))
+                        DigitalGlobalCommandPanel(
+                            flavor = BuildConfig.FLAVOR,
+                            status = status,
+                            isProcessing = isLoading
+                        )
                         Spacer(Modifier.height(12.dp))
                         Text(when (BuildConfig.FLAVOR) { "ultron" -> "ULTRON IS ONLINE"; "maya" -> "HELLO, MY SWEET BOSS"; "bijli" -> "BIJLI IS HERE FOR YOU"; else -> "I AM ONLINE, BOSS" }, color = Color.White, fontSize = 17.sp)
                         Spacer(Modifier.height(5.dp))
@@ -2426,6 +2432,133 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         offlineQwen?.close()
         offlineQwen = null
         super.onDestroy()
+    }
+}
+
+@Composable
+private fun DigitalGlobalCommandPanel(
+    flavor: String,
+    status: String,
+    isProcessing: Boolean
+) {
+    val accent = when (flavor) {
+        "ultron" -> Color(0xFFFFD45C)
+        "maya" -> Color(0xFFFF7138)
+        "bijli" -> Color(0xFFB58CFF)
+        else -> Color(0xFF45D7FF)
+    }
+    val rotation by rememberInfiniteTransition(label = "global-command-globe")
+        .animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = if (isProcessing) 4200 else 16000, easing = LinearEasing)
+            ),
+            label = "globe-rotation"
+        )
+    val scan by rememberInfiniteTransition(label = "global-command-scan")
+        .animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2600, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "scan-line"
+        )
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF061321)),
+        shape = RoundedCornerShape(18.dp)
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("GLOBAL INTELLIGENCE GRID", color = accent, fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
+                Text(if (isProcessing) "● PROCESSING" else "● STANDBY",
+                    color = if (isProcessing) accent else Color(0xFF6BD6B0),
+                    fontSize = 9.sp, letterSpacing = 1.sp)
+            }
+            Spacer(Modifier.height(8.dp))
+            Box(
+                Modifier.fillMaxWidth().height(166.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val cx = size.width / 2f
+                    val cy = size.height / 2f
+                    val radius = size.minDimension * 0.37f
+                    drawCircle(accent.copy(alpha = 0.07f), radius * 1.55f, Offset(cx, cy))
+                    drawCircle(accent.copy(alpha = 0.20f), radius * 1.28f, Offset(cx, cy), style = Stroke(1.dp.toPx()))
+                    drawCircle(accent.copy(alpha = 0.75f), radius, Offset(cx, cy), style = Stroke(2.dp.toPx()))
+                    drawOval(
+                        color = accent.copy(alpha = 0.42f),
+                        topLeft = Offset(cx - radius * 0.48f, cy - radius),
+                        size = androidx.compose.ui.geometry.Size(radius * 0.96f, radius * 2f),
+                        style = Stroke(1.dp.toPx())
+                    )
+                    drawOval(
+                        color = accent.copy(alpha = 0.30f),
+                        topLeft = Offset(cx - radius, cy - radius * 0.34f),
+                        size = androidx.compose.ui.geometry.Size(radius * 2f, radius * 0.68f),
+                        style = Stroke(1.dp.toPx())
+                    )
+                    drawArc(
+                        color = accent,
+                        startAngle = rotation,
+                        sweepAngle = 76f,
+                        useCenter = false,
+                        topLeft = Offset(cx - radius * 1.22f, cy - radius * 1.22f),
+                        size = androidx.compose.ui.geometry.Size(radius * 2.44f, radius * 2.44f),
+                        style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                    for (index in 0 until 18) {
+                        val angle = Math.toRadians((index * 20.0 + rotation * 0.35))
+                        val inner = radius * 1.34f
+                        val outer = inner + if (index % 3 == 0) 9.dp.toPx() else 4.dp.toPx()
+                        val start = Offset(cx + kotlin.math.cos(angle).toFloat() * inner, cy + kotlin.math.sin(angle).toFloat() * inner)
+                        val end = Offset(cx + kotlin.math.cos(angle).toFloat() * outer, cy + kotlin.math.sin(angle).toFloat() * outer)
+                        drawLine(accent.copy(alpha = 0.7f), start, end, strokeWidth = 1.dp.toPx())
+                    }
+                    val beamY = cy - radius * 1.12f + radius * 2.24f * scan
+                    drawLine(accent.copy(alpha = 0.55f), Offset(cx - radius * 1.55f, beamY), Offset(cx + radius * 1.55f, beamY), strokeWidth = 1.dp.toPx())
+                    drawCircle(Color.White.copy(alpha = 0.85f), 2.2.dp.toPx(), Offset(cx + radius * 0.42f, cy - radius * 0.38f))
+                    drawCircle(accent, 2.dp.toPx(), Offset(cx - radius * 0.62f, cy + radius * 0.18f))
+                    drawCircle(accent.copy(alpha = 0.85f), 2.dp.toPx(), Offset(cx + radius * 0.12f, cy + radius * 0.72f))
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("EARTH", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                    Text("GLOBAL NODE", color = accent, fontSize = 8.sp, letterSpacing = 2.sp)
+                }
+                Text("NORTH / 90°", color = accent.copy(alpha = 0.8f), fontSize = 7.sp,
+                    modifier = Modifier.align(Alignment.TopStart))
+                Text("SOUTH / 90°", color = accent.copy(alpha = 0.8f), fontSize = 7.sp,
+                    modifier = Modifier.align(Alignment.BottomEnd))
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("WEB INTEL" to "READY", "VISION" to "LOCAL AI", "TEAM LINK" to "4 NODES").forEach { item ->
+                    Card(
+                        modifier = Modifier.weight(1f),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0B2032)),
+                        shape = RoundedCornerShape(9.dp)
+                    ) {
+                        Column(Modifier.padding(horizontal = 7.dp, vertical = 8.dp)) {
+                            Text(item.first, color = accent.copy(alpha = 0.8f), fontSize = 7.sp, letterSpacing = 0.5.sp)
+                            Text(item.second, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(7.dp))
+            Text("SYSTEM: " + status.uppercase(Locale.ROOT).take(54),
+                color = Color(0xFF9AB4C9), fontSize = 8.sp, letterSpacing = 0.5.sp)
+        }
     }
 }
 
