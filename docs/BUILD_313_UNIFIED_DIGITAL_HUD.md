@@ -21,3 +21,10 @@
 - Verify each flavor's core artwork and accent color on Android devices.
 - Verify the existing assistant command, camera/gallery, and Team Council flows remain functional.
 - CI success is a compile/package check, not a substitute for device testing.
+
+
+## Full-screen presentation
+- Enable Android immersive sticky-style behavior on all four flavors using WindowInsetsControllerCompat.
+- Hide status and navigation bars during normal HUD use; allow transient system bars when the user swipes from an edge.
+- Reapply immersive mode when the Activity regains window focus.
+- Keep portrait orientation and the existing vertically scrollable command/dashboard content.
