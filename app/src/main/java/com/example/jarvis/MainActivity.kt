@@ -1077,8 +1077,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
             val accent = when (BuildConfig.FLAVOR) {
                 "maya" -> Color(0xFFFF7138)
-                "bijli" -> Color(0xFFB58CFF)
-                "ultron" -> Color(0xFFFFD45C)
+                "bijli" -> Color(0xFFFFC94A)
+                "ultron" -> Color(0xFFFF3D4F)
                 else -> Cyan
             }
             val screenBackground = Navy
@@ -1096,7 +1096,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     ) {
                         Spacer(Modifier.height(14.dp))
                         val assistantTitle = when (BuildConfig.FLAVOR) { "ultron" -> "U.L.T.R.O.N."; "maya" -> "M.A.Y.A."; "bijli" -> "B.I.J.L.I."; else -> "J.A.R.V.I.S." }
-                        val assistantColor = when (BuildConfig.FLAVOR) { "ultron" -> Color(0xFFFFD45C); "maya" -> Color(0xFFFF7138); "bijli" -> Color(0xFFB58CFF); else -> Cyan }
+                        val assistantColor = when (BuildConfig.FLAVOR) { "ultron" -> Color(0xFFFF3D4F); "maya" -> Color(0xFFFF7138); "bijli" -> Color(0xFFFFC94A); else -> Cyan }
                         Text(assistantTitle, color = assistantColor, fontSize = 28.sp,
                             fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
                         Image(painter = painterResource(R.drawable.ic_assistant_launcher),
@@ -1104,7 +1104,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Text(when (BuildConfig.FLAVOR) { "ultron" -> "AUTONOMOUS COMMAND INTERFACE"; "maya" -> "MAYA PERSONAL ASSISTANT"; "bijli" -> "BIJLI PERSONAL ASSISTANT"; else -> "PERSONAL AI INTERFACE" }, color = Muted, fontSize = 10.sp,
                             letterSpacing = 3.sp)
                         Spacer(Modifier.height(24.dp))
-                        Reactor(BuildConfig.FLAVOR, output = if (isLoading) 100f else 78f, isProcessing = isLoading)
+                        AssistantCoreShowcase(BuildConfig.FLAVOR, isProcessing = isLoading)
                         Spacer(Modifier.height(10.dp))
                         DigitalGlobalCommandPanel(
                             flavor = BuildConfig.FLAVOR,
@@ -2442,9 +2442,9 @@ private fun DigitalGlobalCommandPanel(
     isProcessing: Boolean
 ) {
     val accent = when (flavor) {
-        "ultron" -> Color(0xFFFFD45C)
+        "ultron" -> Color(0xFFFF3D4F)
         "maya" -> Color(0xFFFF7138)
-        "bijli" -> Color(0xFFB58CFF)
+        "bijli" -> Color(0xFFFFC94A)
         else -> Color(0xFF45D7FF)
     }
     val rotation by rememberInfiniteTransition(label = "global-command-globe")
@@ -2562,6 +2562,137 @@ private fun DigitalGlobalCommandPanel(
     }
 }
 
+
+@Composable
+private fun AssistantCoreShowcase(flavor: String, isProcessing: Boolean) {
+    val accent = when (flavor) {
+        "ultron" -> Color(0xFFFF3D4F)
+        "maya" -> Color(0xFFFF7138)
+        "bijli" -> Color(0xFFFFC94A)
+        else -> Color(0xFF45D7FF)
+    }
+    val title = when (flavor) {
+        "ultron" -> "ULTRON"
+        "maya" -> "MAYA"
+        "bijli" -> "BIJLI"
+        else -> "JARVIS"
+    }
+    val subtitle = when (flavor) {
+        "ultron" -> "CYBER SECURITY CORE"
+        "maya" -> "STRATEGIC INTELLIGENCE CORE"
+        "bijli" -> "EXECUTION POWER CORE"
+        else -> "THUNDER POWER CORE"
+    }
+    val pulse by rememberInfiniteTransition(label = "assistant-core-pulse").animateFloat(
+        initialValue = 0.88f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(
+            tween(if (isProcessing) 520 else 1450),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "core-pulse"
+    )
+    Card(
+        modifier = Modifier.fillMaxWidth().height(190.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF061321)),
+        shape = RoundedCornerShape(22.dp)
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            Canvas(Modifier.fillMaxSize()) {
+                drawRect(Color(0xFF030914))
+                val cx = size.width * 0.5f
+                val cy = size.height * 0.43f
+                val radius = size.minDimension * 0.31f * pulse
+                val center = androidx.compose.ui.geometry.Offset(cx, cy)
+                drawCircle(accent.copy(alpha = 0.08f), radius * 1.75f, center)
+                drawCircle(accent.copy(alpha = 0.13f), radius * 1.35f, center)
+                when (flavor) {
+                    "ultron" -> {
+                        val shield = androidx.compose.ui.graphics.Path().apply {
+                            moveTo(cx, cy - radius * 1.12f)
+                            lineTo(cx + radius * 0.92f, cy - radius * 0.68f)
+                            lineTo(cx + radius * 0.76f, cy + radius * 0.42f)
+                            quadraticBezierTo(cx, cy + radius * 1.35f, cx - radius * 0.76f, cy + radius * 0.42f)
+                            lineTo(cx - radius * 0.92f, cy - radius * 0.68f)
+                            close()
+                        }
+                        drawPath(shield, accent.copy(alpha = 0.92f), style = Stroke(3.dp.toPx()))
+                        drawCircle(accent.copy(alpha = 0.20f), radius * 0.38f, center)
+                        drawCircle(accent, radius * 0.20f, center, style = Stroke(3.dp.toPx()))
+                        drawLine(accent, androidx.compose.ui.geometry.Offset(cx, cy + radius * 0.18f), androidx.compose.ui.geometry.Offset(cx, cy + radius * 0.50f), 3.dp.toPx())
+                    }
+                    "maya" -> {
+                        for (i in 0..7) {
+                            val angle = Math.toRadians(i * 45.0)
+                            val inner = radius * 0.28f
+                            val outer = radius * (1.05f + (i % 2) * 0.22f)
+                            drawLine(
+                                accent.copy(alpha = 0.70f),
+                                androidx.compose.ui.geometry.Offset(cx + kotlin.math.cos(angle).toFloat() * inner, cy + kotlin.math.sin(angle).toFloat() * inner),
+                                androidx.compose.ui.geometry.Offset(cx + kotlin.math.cos(angle).toFloat() * outer, cy + kotlin.math.sin(angle).toFloat() * outer),
+                                2.dp.toPx()
+                            )
+                        }
+                        val flame = androidx.compose.ui.graphics.Path().apply {
+                            moveTo(cx, cy - radius)
+                            quadraticBezierTo(cx + radius * 0.92f, cy - radius * 0.10f, cx, cy + radius * 0.92f)
+                            quadraticBezierTo(cx - radius * 0.92f, cy - radius * 0.10f, cx, cy - radius)
+                            close()
+                        }
+                        drawPath(flame, accent.copy(alpha = 0.16f))
+                        drawPath(flame, accent, style = Stroke(2.5.dp.toPx()))
+                    }
+                    "bijli" -> {
+                        val bolt = androidx.compose.ui.graphics.Path().apply {
+                            moveTo(cx + radius * 0.18f, cy - radius * 1.05f)
+                            lineTo(cx - radius * 0.48f, cy + radius * 0.02f)
+                            lineTo(cx - radius * 0.04f, cy + radius * 0.02f)
+                            lineTo(cx - radius * 0.22f, cy + radius * 0.98f)
+                            lineTo(cx + radius * 0.52f, cy - radius * 0.18f)
+                            lineTo(cx + radius * 0.10f, cy - radius * 0.18f)
+                            close()
+                        }
+                        drawRoundRect(
+                            accent.copy(alpha = 0.10f),
+                            androidx.compose.ui.geometry.Offset(cx - radius * 0.86f, cy - radius * 1.15f),
+                            androidx.compose.ui.geometry.Size(radius * 1.72f, radius * 2.3f),
+                            androidx.compose.ui.geometry.CornerRadius(24.dp.toPx()),
+                            style = Stroke(2.dp.toPx())
+                        )
+                        drawPath(bolt, accent.copy(alpha = 0.22f))
+                        drawPath(bolt, accent, style = Stroke(3.dp.toPx()))
+                    }
+                    else -> {
+                        for (ring in 1..4) {
+                            drawCircle(
+                                accent.copy(alpha = 0.22f + ring * 0.08f),
+                                radius * ring / 4f,
+                                center,
+                                style = Stroke(if (ring == 4) 3.dp.toPx() else 1.4.dp.toPx())
+                            )
+                        }
+                        drawCircle(accent.copy(alpha = 0.15f), radius * 0.42f, center)
+                        drawLine(accent, androidx.compose.ui.geometry.Offset(cx - radius * 1.2f, cy), androidx.compose.ui.geometry.Offset(cx + radius * 1.2f, cy), 1.5.dp.toPx())
+                        drawLine(accent, androidx.compose.ui.geometry.Offset(cx, cy - radius * 1.2f), androidx.compose.ui.geometry.Offset(cx, cy + radius * 1.2f), 1.5.dp.toPx())
+                    }
+                }
+                drawCircle(accent.copy(alpha = 0.8f), 3.dp.toPx(), center)
+            }
+            Column(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 13.dp)) {
+                Text(title, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                Text(subtitle, color = accent, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.3.sp)
+            }
+            Text(
+                if (isProcessing) "CORE ACTIVE • SCANNING" else "CORE ONLINE • STANDBY",
+                color = accent.copy(alpha = 0.88f),
+                fontSize = 8.sp,
+                letterSpacing = 0.8.sp,
+                modifier = Modifier.align(Alignment.TopStart).padding(13.dp)
+            )
+        }
+    }
+}
+
 @Composable
 private fun LanguageChip(label: String, tag: String, selected: String, onSelect: (String) -> Unit) {
     FilterChip(selected = selected == tag, onClick = { onSelect(tag) },
@@ -2571,9 +2702,9 @@ private fun LanguageChip(label: String, tag: String, selected: String, onSelect:
 @Composable
 private fun MatrixRain(flavor: String, isProcessing: Boolean = false) {
     val matrixColor = when (flavor) {
-        "ultron" -> android.graphics.Color.rgb(255, 215, 92)
+        "ultron" -> android.graphics.Color.rgb(255, 61, 79)
         "maya" -> android.graphics.Color.rgb(255, 113, 56)
-        "bijli" -> android.graphics.Color.rgb(181, 140, 255)
+        "bijli" -> android.graphics.Color.rgb(255, 201, 74)
         else -> android.graphics.Color.rgb(69, 215, 255)
     }
     val transition = rememberInfiniteTransition(label = "matrix-rain")
@@ -2657,7 +2788,7 @@ private fun EnergyBackdrop(flavor: String, isProcessing: Boolean = false) {
     val core = when (flavor) {
         "maya" -> Color(0xFFFF4B18)
         "bijli" -> Color(0xFF9B72FF)
-        "ultron" -> Color(0xFFFFD45C)
+        "ultron" -> Color(0xFFFF3D4F)
         else -> Color(0xFF35C8FF)
     }
     val outer = when (flavor) {
@@ -2700,7 +2831,7 @@ private fun Reactor(flavor: String, output: Float = 78f, isProcessing: Boolean =
     val core = when (flavor) {
         "maya" -> Color(0xFFFF642D)
         "bijli" -> Color(0xFF9B72FF)
-        "ultron" -> Color(0xFFFFD45C)
+        "ultron" -> Color(0xFFFF3D4F)
         else -> Color(0xFF45D7FF)
     }
     val secondary = when (flavor) {
