@@ -1014,9 +1014,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 }
                             }
                         }
-                        Spacer(Modifier.height(12.dp))
-                        Box(Modifier.fillMaxWidth().height(190.dp), contentAlignment = Alignment.Center) {
-                            Reactor(BuildConfig.FLAVOR, Modifier.size(184.dp))
+                        Spacer(Modifier.height(8.dp))
+                        DigitalTelemetryPanel(BuildConfig.FLAVOR, accent)
+                        Spacer(Modifier.height(8.dp))
+                        Box(Modifier.fillMaxWidth().height(218.dp), contentAlignment = Alignment.Center) {
+                            MatrixRain(BuildConfig.FLAVOR)
+                            Reactor(BuildConfig.FLAVOR, Modifier.size(198.dp))
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                             CoreMetric("CORE OUTPUT", "SIMULATED")
@@ -2306,6 +2309,67 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 private fun LanguageChip(label: String, tag: String, selected: String, onSelect: (String) -> Unit) {
     FilterChip(selected = selected == tag, onClick = { onSelect(tag) },
         label = { Text(label, fontSize = 12.sp) })
+}
+
+
+@Composable
+private fun DigitalTelemetryPanel(flavor: String, accent: Color) {
+    val transition = rememberInfiniteTransition(label = "digital-telemetry")
+    val sweep by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Reverse),
+        label = "telemetry-sweep"
+    )
+    val title = when (flavor) {
+        "ultron" -> "ULTRON // TACTICAL NETWORK"
+        "maya" -> "MAYA // STRATEGIC NEURAL GRID"
+        "bijli" -> "BIJLI // EXECUTION POWER GRID"
+        else -> "JARVIS // COMMAND INTERFACE"
+    }
+    val node = when (flavor) {
+        "ultron" -> "SECURITY NODE"
+        "maya" -> "STRATEGY NODE"
+        "bijli" -> "EXECUTION NODE"
+        else -> "COORDINATION NODE"
+    }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF061B2A)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.48f))
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(title, color = accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                Text("● LINK ACTIVE", color = Color(0xFF62E6C4), fontSize = 8.sp, letterSpacing = 0.8.sp)
+            }
+            Spacer(Modifier.height(9.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("CORE" to "READY", "NODE" to node, "MODE" to "ONLINE").forEach { item ->
+                    Column(
+                        Modifier.weight(1f).background(Color(0xFF0A2B3E), RoundedCornerShape(7.dp)).padding(7.dp)
+                    ) {
+                        Text(item.first, color = Color(0xFF6F9DB2), fontSize = 7.sp, letterSpacing = 1.sp)
+                        Text(item.second, color = Color(0xFFE4F8FF), fontSize = if (item.second.length > 10) 7.sp else 9.sp,
+                            fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+                }
+            }
+            Spacer(Modifier.height(9.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("DATA STREAM", color = Color(0xFF6F9DB2), fontSize = 7.sp, letterSpacing = 1.sp)
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.weight(1f).height(5.dp).background(Color(0xFF102F42), RoundedCornerShape(5.dp))) {
+                    Box(Modifier.fillMaxWidth(sweep.coerceIn(0.12f, 1f)).fillMaxHeight()
+                        .background(accent, RoundedCornerShape(5.dp)))
+                }
+                Spacer(Modifier.width(8.dp))
+                Text("SYNC", color = accent, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
 }
 
 @Composable
