@@ -282,7 +282,7 @@ export default async function handler(req, res) {
   let validatedImage = null;
   if (imageInput !== undefined && imageInput !== null) {
     const mimeType = String(imageInput.mime_type || "").toLowerCase();
-    const base64 = String(imageInput.data || "").replace(/^data:image\\/(?:jpeg|jpg|png|webp);base64,/i, "");
+    const base64 = String(imageInput.data || "").replace(/^data:image\/(?:jpeg|jpg|png|webp);base64,/i, "");
     if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType) ||
         !/^[A-Za-z0-9+/]*={0,2}$/.test(base64) || base64.length < 100 ||
         base64.length > 16 * 1024 * 1024) {
