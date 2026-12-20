@@ -1,5 +1,4 @@
-name: Build JARVIS, ULTRON, MAYA and BIJLI APKs
-# CI includes the offline Qwen integration branch
+name: Build signed JARVIS, ULTRON, MAYA and BIJLI Release APKs
 
 on:
   workflow_dispatch:
@@ -43,7 +42,7 @@ jobs:
           fi
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/jarvis-team-release.jks"
           chmod 600 "$RUNNER_TEMP/jarvis-team-release.jks"
-      - name: Build signed APKs
+      - name: Build signed Release APKs
         env:
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/jarvis-team-release.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -53,28 +52,28 @@ jobs:
           test -n "$ANDROID_KEYSTORE_PASSWORD"
           test -n "$ANDROID_KEY_ALIAS"
           test -n "$ANDROID_KEY_PASSWORD"
-          gradle --no-daemon :app:assembleJarvisDebug :app:assembleUltronDebug :app:assembleMayaDebug :app:assembleBijliDebug
-      - name: Upload JARVIS APK
+          gradle --no-daemon :app:assembleJarvisRelease :app:assembleUltronRelease :app:assembleMayaRelease :app:assembleBijliRelease
+      - name: Upload JARVIS Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-debug-APK
-          path: app/build/outputs/apk/jarvis/debug/*.apk
+          name: JARVIS-signed-Release-APK
+          path: app/build/outputs/apk/jarvis/release/*.apk
           if-no-files-found: error
-      - name: Upload ULTRON APK
+      - name: Upload ULTRON Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: ULTRON-debug-APK
-          path: app/build/outputs/apk/ultron/debug/*.apk
+          name: ULTRON-signed-Release-APK
+          path: app/build/outputs/apk/ultron/release/*.apk
           if-no-files-found: error
-      - name: Upload MAYA APK
+      - name: Upload MAYA Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: MAYA-debug-APK
-          path: app/build/outputs/apk/maya/debug/*.apk
+          name: MAYA-signed-Release-APK
+          path: app/build/outputs/apk/maya/release/*.apk
           if-no-files-found: error
-      - name: Upload BIJLI APK
+      - name: Upload BIJLI Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: BIJLI-debug-APK
-          path: app/build/outputs/apk/bijli/debug/*.apk
+          name: BIJLI-signed-Release-APK
+          path: app/build/outputs/apk/bijli/release/*.apk
           if-no-files-found: error
