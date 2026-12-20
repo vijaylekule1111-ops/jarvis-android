@@ -48,6 +48,10 @@ android {
         getByName("debug") {
             signingConfig = signingConfigs.getByName("stable")
         }
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("stable")
+            isMinifyEnabled = false
+        }
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
