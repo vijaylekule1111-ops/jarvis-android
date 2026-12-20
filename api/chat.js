@@ -278,6 +278,29 @@ export default async function handler(req, res) {
     safeMessages.push({ role: item.role, content: item.content });
   }
 
+  const imageInput = req.body?.image;
+  let validatedImage = null;
+  if (imageInput !== undefined && imageInput !== null) {
+    const mimeType = String(imageInput.mime_type || "").toLowerCase();
+    const base64 = String(imageInput.data || "").replace(/^data:image\\/(?:jpeg|jpg|png|webp);base64,/i, "");
+    if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType) ||
+        !/^[A-Za-z0-9+/]*={0,2}$/.test(base64) || base64.length < 100 ||
+        base64.length > 16 * 1024 * 1024) {
+      return res.status(400).json({ error: "Invalid image. Send JPEG, PNG, or WebP image data under 12 MB." });
+    }
+    validatedImage = { mimeType, data: base64 };
+    const lastUserIndex = safeMessages.map((item) => item.role).lastIndexOf("user");
+    if (lastUserIndex < 0) return res.status(400).json({ error: "An image requires a user message." });
+    const textPrompt = safeMessages[lastUserIndex].content;
+    safeMessages[lastUserIndex] = {
+      role: "user",
+      content: [
+        { type: "text", text: String(textPrompt) + "\\n\\nप्रतिमेचे सविस्तर विश्लेषण मराठीत क्रमांकानुसार करा. दिसणाऱ्या गोष्टी आणि अंदाज वेगळे ठेवा; वाचता येणारा मजकूर अचूक उतरवा; अनिश्चित माहिती स्पष्ट सांगा." },
+        { type: "image_url", image_url: { url: "data:" + mimeType + ";base64," + base64 } }
+      ]
+    };
+  }
+
   const latestUserMessage = [...messages].reverse().find((item) => item?.role === "user")?.content || "";
   const needsImageSearch = /image search|search images|find pictures|प्रतिमा शोध|फोटो शोध|चित्र खोज|तस्वीर खोज/i.test(latestUserMessage);
   const needsFreshSearch = /\b(latest|today|current|currently|breaking|recent|news|politic(?:s|al)|election|current affairs|this week|right now|as of today|newest|update|nearby|near me|places near|around my location|near coordinates)\b|आज|आजच्या|आजचे|सध्याचे|सध्याची|ताज्या|बातम्या|राजकारण|राजकीय|निवडणूक|मतदान|लोकसभा|विधानसभा|मुख्यमंत्री|पंतप्रधान|खासदार|आमदार|मंत्री|नेता|नेत्याबद्दल|कोण आहेत|कोण होते|कोण आहे|यांच्याबद्दल|माहिती द्या|माहिती सांगा|समाचार|ताज़ा|हालिया|अभी|सांसद|विधायक|आसपास|मेरे पास|नजदीक/i.test(latestUserMessage) || needsImageSearch;
@@ -574,7 +597,9 @@ Excerpt: ${item.excerpt}`
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          model: process.env.GROQ_MODEL || "qwen/qwen3.8-27b",
+          model: validatedImage
+            ? (process.env.GROQ_VISION_MODEL || "qwen/qwen3.8-27b")
+            : (process.env.GROQ_MODEL || "qwen/qwen3.8-27b"),
           messages: safeMessages,
           max_tokens: effectiveMaxTokens
         })
