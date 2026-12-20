@@ -29,6 +29,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -47,6 +48,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -996,7 +998,24 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             )) {
                 Surface(Modifier.fillMaxSize(), color = screenBackground) {
                     Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+                        Modifier.fillMaxSize().drawBehind {
+                            val w = size.width
+                            val h = size.height
+                            val glow = Color(0xFF11D9EE)
+                            drawRect(Color(0xFF030A16))
+                            for (i in 0..12) {
+                                val x = w * i / 12f
+                                drawLine(glow.copy(alpha = 0.10f), Offset(w * 0.5f, h * 0.24f), Offset(x, h * 0.52f), 1.dp.toPx())
+                                drawLine(glow.copy(alpha = 0.07f), Offset(w * 0.5f, h * 0.52f), Offset(x, h), 1.dp.toPx())
+                            }
+                            for (i in 0..8) {
+                                val y = h * (0.25f + i * 0.055f)
+                                drawLine(glow.copy(alpha = 0.055f), Offset(0f, y), Offset(w, y), 1.dp.toPx())
+                            }
+                            drawRoundRect(glow.copy(alpha = 0.10f), Offset(w * 0.04f, h * 0.13f), androidx.compose.ui.geometry.Size(w * 0.28f, h * 0.19f), androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()), style = Stroke(1.dp.toPx()))
+                            drawRoundRect(glow.copy(alpha = 0.10f), Offset(w * 0.68f, h * 0.13f), androidx.compose.ui.geometry.Size(w * 0.28f, h * 0.19f), androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()), style = Stroke(1.dp.toPx()))
+                            drawOval(accent.copy(alpha = 0.07f), Offset(w * 0.12f, h * 0.39f), androidx.compose.ui.geometry.Size(w * 0.76f, h * 0.18f))
+                        }.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         FuturisticIdentityHeader(BuildConfig.FLAVOR, accent)
