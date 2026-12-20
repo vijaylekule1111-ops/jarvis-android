@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1109,7 +1110,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Text(when (BuildConfig.FLAVOR) { "ultron" -> "ULTRON IS ONLINE"; "maya" -> "HELLO, MY SWEET BOSS"; "bijli" -> "BIJLI IS HERE FOR YOU"; else -> "I AM ONLINE, BOSS" }, color = Color.White, fontSize = 17.sp)
                         Spacer(Modifier.height(5.dp))
                         Text(status, color = accent, fontSize = 11.sp, letterSpacing = 2.sp)
-                        Spacer(Modifier.height(20.dp))
+                        Spacer(Modifier.height(16.dp))
+                        GlobalIntelligenceGrid(flavor = BuildConfig.FLAVOR, accent = accent, aiMode = aiMode)
+                        Spacer(Modifier.height(18.dp))
                         Text(if (BuildConfig.FLAVOR == "ultron") "COMMAND LANGUAGE" else "VOICE LANGUAGE", color = Muted, fontSize = 11.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             LanguageChip("English", "en-IN", language) { language = it }
@@ -2433,6 +2436,114 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 private fun LanguageChip(label: String, tag: String, selected: String, onSelect: (String) -> Unit) {
     FilterChip(selected = selected == tag, onClick = { onSelect(tag) },
         label = { Text(label, fontSize = 12.sp) })
+}
+
+@Composable
+private fun GlobalIntelligenceGrid(flavor: String, accent: Color, aiMode: String) {
+    val orbit = rememberInfiniteTransition(label = "global-grid")
+    val sweep by orbit.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(11000, easing = LinearEasing), RepeatMode.Restart),
+        label = "global-orbit"
+    )
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color(0xE6071727)),
+        shape = RoundedCornerShape(20.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("GLOBAL INTELLIGENCE GRID", color = accent, fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp,
+                    modifier = Modifier.weight(1f))
+                Text("●  SYSTEM", color = Color(0xFF66D9B5), fontSize = 9.sp,
+                    letterSpacing = 1.sp)
+            }
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth().height(190.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.size(176.dp)) {
+                    val c = center
+                    val radius = size.minDimension * 0.43f
+                    drawCircle(accent.copy(alpha = 0.08f), radius * 1.45f, c)
+                    drawCircle(accent.copy(alpha = 0.22f), radius * 1.22f, c, style = Stroke(1.dp.toPx()))
+                    drawCircle(accent.copy(alpha = 0.9f), radius, c, style = Stroke(2.2.dp.toPx()))
+                    drawCircle(accent.copy(alpha = 0.42f), radius * 0.72f, c, style = Stroke(1.dp.toPx()))
+                    drawOval(
+                        color = accent.copy(alpha = 0.55f),
+                        topLeft = Offset(c.x - radius * 0.43f, c.y - radius),
+                        size = androidx.compose.ui.geometry.Size(radius * 0.86f, radius * 2f),
+                        style = Stroke(1.dp.toPx())
+                    )
+                    drawOval(
+                        color = accent.copy(alpha = 0.35f),
+                        topLeft = Offset(c.x - radius, c.y - radius * 0.38f),
+                        size = androidx.compose.ui.geometry.Size(radius * 2f, radius * 0.76f),
+                        style = Stroke(1.dp.toPx())
+                    )
+                    drawArc(
+                        color = accent,
+                        startAngle = sweep,
+                        sweepAngle = 76f,
+                        useCenter = false,
+                        topLeft = Offset(c.x - radius * 1.18f, c.y - radius * 1.18f),
+                        size = androidx.compose.ui.geometry.Size(radius * 2.36f, radius * 2.36f),
+                        style = Stroke(3.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                    drawLine(accent.copy(alpha = 0.28f),
+                        Offset(c.x - radius * 1.35f, c.y), Offset(c.x + radius * 1.35f, c.y),
+                        strokeWidth = 1.dp.toPx())
+                    drawLine(accent.copy(alpha = 0.28f),
+                        Offset(c.x, c.y - radius * 1.35f), Offset(c.x, c.y + radius * 1.35f),
+                        strokeWidth = 1.dp.toPx())
+                    drawCircle(accent, 3.dp.toPx(),
+                        Offset(c.x + kotlin.math.cos(Math.toRadians(sweep.toDouble())).toFloat() * radius,
+                            c.y + kotlin.math.sin(Math.toRadians(sweep.toDouble())).toFloat() * radius))
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("EARTH", color = Color.White, fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold, letterSpacing = 4.sp)
+                    Text("GLOBAL NODE", color = accent, fontSize = 9.sp, letterSpacing = 2.sp)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                IntelligenceTile("WEB INTEL", if (aiMode == "offline") "LOCAL MODE" else "ONLINE MODE", accent, Modifier.weight(1f))
+                IntelligenceTile("VISION", "ON-DEVICE", accent, Modifier.weight(1f))
+                IntelligenceTile("TEAM LINK", "4 ASSISTANTS", accent, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                when (flavor) {
+                    "ultron" -> "SECURITY • THREAT ANALYSIS • PROTECTION"
+                    "maya" -> "STRATEGY • REASONING • PLANNING"
+                    "bijli" -> "EXECUTION • TASKS • AUTOMATION"
+                    else -> "COORDINATION • SEARCH • IMAGE INTELLIGENCE"
+                },
+                color = Muted, fontSize = 8.sp, letterSpacing = 1.sp,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
+private fun IntelligenceTile(title: String, value: String, accent: Color, modifier: Modifier = Modifier) {
+    Card(
+        modifier = modifier.height(70.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF092337)),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(title, color = accent.copy(alpha = 0.85f), fontSize = 8.sp, letterSpacing = 0.8.sp)
+            Text(value, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
 }
 
 @Composable
