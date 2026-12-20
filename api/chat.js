@@ -384,8 +384,32 @@ export default async function handler(req, res) {
 
   async function fetchLiveSearch() {
     if (!process.env.SERPER_API_KEY) {
-      console.error("Live search diagnostic:", JSON.stringify({ assistant, configured: false, topic: newsTopic ? "news" : "web" }));
-      return { provider: null, results: [], error: "SERPER_API_KEY is not configured", reason: "missing_key" };
+      // Free public-knowledge fallback: routine factual lookups can still use
+      // Wikimedia without a Serper account or API key. This is not a substitute
+      // for live news, image search, or comprehensive web research.
+      if (!newsTopic && !needsImageSearch && !personInfoRequest) {
+        const wiki = await fetchWikipediaProfile();
+        if (wiki.status === "found") {
+          console.info("Public knowledge diagnostic:", JSON.stringify({
+            assistant, provider: "Wikimedia", configured: true, resultCount: 1
+          }));
+          return {
+            provider: "Wikimedia",
+            results: [{
+              provider: "Wikimedia",
+              title: wiki.title,
+              url: wiki.url,
+              publisher: "Wikipedia (" + wiki.language + ")",
+              published: "",
+              excerpt: wiki.extract.slice(0, 900)
+            }]
+          };
+        }
+      }
+      console.info("Live search diagnostic:", JSON.stringify({
+        assistant, configured: false, topic: newsTopic ? "news" : needsImageSearch ? "images" : "web"
+      }));
+      return { provider: null, results: [], error: "SERPER_API_KEY is not configured; public knowledge fallback did not return a usable result", reason: "missing_key" };
     }
 
     const queries = personInfoRequest
