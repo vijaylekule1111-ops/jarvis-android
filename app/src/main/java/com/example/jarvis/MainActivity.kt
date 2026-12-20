@@ -63,6 +63,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import java.util.Locale
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -181,8 +183,21 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         } catch (_: Exception) { }
     }
 
+    private fun applyImmersiveHudMode() {
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) applyImmersiveHudMode()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applyImmersiveHudMode()
         pendingExternalCommand = intent.getStringExtra(EXTRA_VOICE_COMMAND)
         pendingIncomingReplyTo = intent.getStringExtra(EXTRA_REPLY_TO_PACKAGE)
         pendingIncomingMessageId = intent.getStringExtra(EXTRA_MESSAGE_ID)
