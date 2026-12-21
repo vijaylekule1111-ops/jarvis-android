@@ -52,6 +52,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.StrokeCap
@@ -3005,6 +3006,45 @@ private fun UnifiedTeamCommandCenter(
                     }
                     drawCircle(cyan.copy(alpha = 0.45f), 3.dp.toPx(), Offset((left + right) / 2f, size.height * 0.16f))
                 }
+            }
+            // Perspective hologram: tilted, counter-spinning 3D orbital rings and a floating core.
+            Canvas(
+                Modifier.fillMaxSize().graphicsLayer {
+                    rotationX = 62f
+                    rotationY = kotlin.math.sin(rotation * Math.PI / 180.0).toFloat() * 7f
+                    rotationZ = rotation * 0.42f
+                    cameraDistance = 12f * density
+                }
+            ) {
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                val r = minOf(size.width * 0.27f, size.height * 0.31f)
+                val ovalSize = androidx.compose.ui.geometry.Size(r * 3.55f, r * 1.22f)
+                val ovalTop = Offset(cx - ovalSize.width / 2f, cy - ovalSize.height / 2f)
+                drawOval(cyan.copy(alpha = 0.78f), ovalTop, ovalSize, style = Stroke(2.2.dp.toPx()))
+                val innerSize = androidx.compose.ui.geometry.Size(r * 2.72f, r * 0.92f)
+                drawOval(Color(0xFF438CFF).copy(alpha = 0.72f),
+                    Offset(cx - innerSize.width / 2f, cy - innerSize.height / 2f),
+                    innerSize, style = Stroke(1.4.dp.toPx()))
+                // Small orbital nodes travel around the tilted ring like satellites.
+                for (i in 0..7) {
+                    val a = (i * 45.0 + counterRotation * 1.25) * Math.PI / 180.0
+                    val x = cx + kotlin.math.cos(a).toFloat() * ovalSize.width * 0.5f
+                    val y = cy + kotlin.math.sin(a).toFloat() * ovalSize.height * 0.5f
+                    drawCircle(if (i % 2 == 0) ice else cyan, (if (i % 2 == 0) 3.2f else 2f).dp.toPx(), Offset(x, y))
+                }
+                // Floating central holographic sphere with depth layers.
+                drawCircle(Color(0xFF00DFFF).copy(alpha = 0.10f + pulse * 0.12f), r * 0.40f * surge, Offset(cx, cy))
+                drawCircle(ice.copy(alpha = 0.38f + pulse * 0.38f), r * 0.29f, Offset(cx, cy), style = Stroke(1.3.dp.toPx()))
+                drawArc(cyan.copy(alpha = 0.9f), rotation * -1.4f, 220f, false,
+                    topLeft = Offset(cx - r * 0.38f, cy - r * 0.38f),
+                    size = androidx.compose.ui.geometry.Size(r * 0.76f, r * 0.76f),
+                    style = Stroke(1.8.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                // Moving depth markers.
+                val markerAngle = particlePhase * Math.PI * 2.0
+                val markerX = cx + kotlin.math.cos(markerAngle).toFloat() * r * 0.72f
+                val markerY = cy + kotlin.math.sin(markerAngle).toFloat() * r * 0.28f
+                drawCircle(ice.copy(alpha = pulse), 4.dp.toPx(), Offset(markerX, markerY))
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("NEXUS", color = ice, fontSize = 10.sp, letterSpacing = 4.sp, fontWeight = FontWeight.Bold)
