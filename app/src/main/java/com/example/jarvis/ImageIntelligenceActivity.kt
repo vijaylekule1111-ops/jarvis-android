@@ -181,7 +181,7 @@ class ImageIntelligenceActivity : ComponentActivity() {
             current = current.cause
             depth++
         }
-        return parts.joinToString("\\nCaused by: ")
+        return parts.joinToString("\nCaused by: ")
     }
 
     private fun loadGalleryImage(uri: Uri) {
