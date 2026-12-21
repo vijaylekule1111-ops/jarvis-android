@@ -959,7 +959,47 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         runOnUiThread { handleAiResult(result) }
                     } ?: handleAiResult(Result.failure(IllegalStateException("Offline Qwen is unavailable.")))
                 } else {
-                    askJarvis(updatedMessages.takeLast(12), callback = handleAiResult)
+                    // Carry trusted Android intent metadata into each specialist AI request.
+                    // A delivery ACK confirms receipt only; it never proves task execution.
+                    val aiConversation = if (
+                        BuildConfig.FLAVOR != "jarvis" &&
+                        !pendingIncomingReplyTo.isNullOrBlank() &&
+                        !pendingIncomingMessageId.isNullOrBlank()
+                    ) {
+                        val specialistName = when (BuildConfig.FLAVOR) {
+                            "ultron" -> "ULTRON"
+                            "maya" -> "MAYA"
+                            "bijli" -> "BIJLI"
+                            else -> "SPECIALIST"
+                        }
+                        val specialistRole = when (BuildConfig.FLAVOR) {
+                            "ultron" -> "Cybersecurity, technical architecture, reliability, and risk analysis"
+                            "maya" -> "Strategy, planning, research synthesis, and balanced decision analysis"
+                            "bijli" -> "Practical execution, Android actions, implementation steps, and verification"
+                            else -> "Specialist assistance"
+                        }
+                        listOf("YOU" to """
+                            TRUSTED INTER-APP DELIVERY CONTEXT:
+                            You are $specialistName, a separate installed Android assistant app.
+                            Your package: ${BuildConfig.APPLICATION_ID}
+                            Your specialist responsibility: $specialistRole.
+                            This request was delivered to this app through an explicit Android intent.
+                            Sender package: ${pendingExternalSender ?: "not supplied"}.
+                            Correlation message ID: ${pendingIncomingMessageId}.
+                            JARVIS is the coordinator and routed this request to your app.
+                            This request itself proves that an inter-app message was received.
+                            Do not claim that no message arrived or that you cannot respond to JARVIS.
+                            Delivery does not mean execution succeeded. Perform only actions available
+                            to this app; distinguish analysis from actual device actions and report
+                            errors or limitations honestly. Never invent tool access or results.
+
+                            SPECIALIST TASK:
+                            $command
+                        """.trimIndent())
+                    } else {
+                        updatedMessages.takeLast(12)
+                    }
+                    askJarvis(aiConversation, callback = handleAiResult)
                 }
             }
 
