@@ -5,7 +5,7 @@ on:
   pull_request:
     branches: [ "main" ]
   push:
-    branches: [ "main", "feature/four-assistant-communication", "feature/jarvis-offline-qwen", "feature/shared-context-ledger", "feature/shared-assistant-communication", "feature/build180-preserved-upgrade", "feature/build-186-power-hud-secure-ipc", "fix/team-status-real-ipc", "fix/local-team-status-probe-replies", "fix/team-status-bypass-busy-state", "feature/ai-intelligent-routing-225", "fix/startup-return-to-jarvis-231" ]
+    branches: [ "main", "feature/four-assistant-communication", "feature/jarvis-offline-qwen", "feature/shared-context-ledger", "feature/shared-assistant-communication", "feature/build180-preserved-upgrade", "feature/build-186-power-hud-secure-ipc", "fix/team-status-real-ipc", "fix/local-team-status-probe-replies", "fix/team-status-bypass-busy-state", "feature/ai-intelligent-routing-225", "fix/startup-return-to-jarvis-231", "feature/nexus-intent-context-validation", "feature/nexus-live-intelligence-phase3" ]
 
 jobs:
   build:
@@ -18,10 +18,12 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - name: Validate backend JavaScript syntax
+      - name: Validate backend JavaScript syntax and source verification tests
         run: |
           node --check api/chat.js
+          node --check api/source-verification.js
           node --check api/design.js
+          node --test tests/*.test.js
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
