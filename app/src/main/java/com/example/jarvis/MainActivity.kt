@@ -2997,7 +2997,8 @@ private fun ElementalPowerHud(
         PowerMode("maya", "MAYA", "AGNI", Color(0xFFFF762E), Color(0xFFFFC247)),
         PowerMode("bijli", "BIJLI", "ELECTRICITY", Color(0xFFD5FF35), Color(0xFF00E89A))
     )
-    var selected by remember(flavor) { mutableStateOf(flavor.takeIf { it in modes.map(PowerMode::id) } ?: "jarvis") }
+    val defaultMode = modes.firstOrNull { it.id == flavor }?.id ?: "jarvis"
+    var selected by remember(flavor) { mutableStateOf(defaultMode) }
     val mode = modes.first { it.id == selected }
     val transition = rememberInfiniteTransition(label = "elemental-hud")
     val rotation by transition.animateFloat(
