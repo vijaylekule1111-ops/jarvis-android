@@ -38,8 +38,9 @@ class NewsHubActivity : ComponentActivity() {
                 NewsSource("ABP माझा", "मराठी", "https://marathi.abplive.com/live-tv"),
                 NewsSource("ABP News", "हिंदी", "https://www.abplive.com/live-tv"),
                 NewsSource("Zee 24 Taas", "मराठी", "https://www.zee5.com/live-tv/zee-24-taas/0-9-zee24taas"),
-                NewsSource("ZEE5 News Channels", "मराठी + हिंदी", "https://www.zee5.com/live-tv/genre/news-channels"),
-                NewsSource("TV9 News", "मराठी + हिंदी", "https://www.tv9.com/")
+                NewsSource("TV9 Marathi", "मराठी", "https://www.zee5.com/live-tv/tv9-marathi/0-9-257"),
+                NewsSource("TV9 Bharatvarsh", "हिंदी", "https://www.zee5.com/live-tv/tv9-bharatvarsh/0-9-251"),
+                NewsSource("ZEE5 News Channels", "मराठी + हिंदी", "https://www.zee5.com/live-tv/genre/news-channels")
             )
             val documents = listOf(
                 NewsSource("भारत सरकार — Documents", "अधिकृत अहवाल / PDF", "https://www.india.gov.in/my-government/documents"),
