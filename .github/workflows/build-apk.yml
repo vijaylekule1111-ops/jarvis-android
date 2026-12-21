@@ -21,6 +21,7 @@ jobs:
       - name: Validate backend JavaScript syntax and source verification tests
         run: |
           node --check api/chat.js
+          node --check api/image-intelligence.js
           node --check api/source-verification.js
           node --check api/design.js
           node --test tests/*.test.js
