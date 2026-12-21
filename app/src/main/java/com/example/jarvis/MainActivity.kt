@@ -49,6 +49,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -97,6 +99,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var pendingTeamIndex: Int = 0
     private var teamLanguageTag: String = "hi-IN"
     private var councilTranscript by mutableStateOf<List<Pair<String, String>>>(emptyList())
+    private var activeTeamSpeaker by mutableStateOf<String?>(null)
     private val pendingTeamQuestionIds = mutableMapOf<String, String>()
     private var teamQuestionReceived = 0
     private var activeTeamQuestion: String? = null
@@ -1018,11 +1021,23 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         }.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        FuturisticIdentityHeader(BuildConfig.FLAVOR, accent)
-                        Spacer(Modifier.height(16.dp))
-                        HolographicSystemPanel(BuildConfig.FLAVOR, accent)
-                        Spacer(Modifier.height(14.dp))
-                        GlobalIntelligencePanel(BuildConfig.FLAVOR, accent)
+                        if (BuildConfig.FLAVOR == "jarvis") {
+                            UnifiedTeamCommandCenter(
+                                status = status,
+                                transcript = councilTranscript,
+                                activeSpeaker = activeTeamSpeaker,
+                                aiMode = aiMode,
+                                onTeamCouncil = { submitCommand("team council") },
+                                onTeamStatus = { submitCommand("team status") },
+                                onAskTeam = { submitCommand("ask team independently: Give each specialist's independent assessment and return a combined report.") }
+                            )
+                        } else {
+                            FuturisticIdentityHeader(BuildConfig.FLAVOR, accent)
+                            Spacer(Modifier.height(16.dp))
+                            HolographicSystemPanel(BuildConfig.FLAVOR, accent)
+                            Spacer(Modifier.height(14.dp))
+                            GlobalIntelligencePanel(BuildConfig.FLAVOR, accent)
+                        }
                         Spacer(Modifier.height(12.dp))
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween) {
@@ -1516,6 +1531,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             if (index !in 0 until turns.length()) return
             val turn = turns.getJSONObject(index)
             val line = turn.getString("line")
+            val speakerPackage = turn.getString("package")
+            val speakerName = when (speakerPackage) {
+                "com.example.ultron" -> "ULTRON"
+                "com.example.maya" -> "MAYA"
+                "com.example.bijli" -> "BIJLI"
+                else -> "JARVIS"
+            }
+            activeTeamSpeaker = speakerName
             setOrbState(WakeWordService.STATE_SPEAKING)
             val selectedLanguage = detectLanguageTag(line)
             val languageResult = tts?.setLanguage(Locale.forLanguageTag(selectedLanguage))
@@ -1523,10 +1546,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
                 tts?.setLanguage(Locale.US)
             }
-            when (BuildConfig.FLAVOR) {
-                "ultron" -> { tts?.setPitch(0.32f); tts?.setSpeechRate(0.66f) }
-                "maya" -> { tts?.setPitch(1.12f); tts?.setSpeechRate(0.94f) }
-                "bijli" -> { tts?.setPitch(1.22f); tts?.setSpeechRate(0.98f) }
+            when (speakerName) {
+                "ULTRON" -> { tts?.setPitch(0.32f); tts?.setSpeechRate(0.66f) }
+                "MAYA" -> { tts?.setPitch(1.12f); tts?.setSpeechRate(0.94f) }
+                "BIJLI" -> { tts?.setPitch(1.22f); tts?.setSpeechRate(0.98f) }
                 else -> { tts?.setPitch(0.55f); tts?.setSpeechRate(0.78f) }
             }
             tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
@@ -1536,26 +1559,26 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         setOrbState(WakeWordService.STATE_IDLE)
                         val nextIndex = index + 1
                         if (nextIndex < turns.length()) {
-                            val nextPackage = turns.getJSONObject(nextIndex).getString("package")
-                            val nextIntent = Intent(Intent.ACTION_MAIN).apply {
-                                addCategory(Intent.CATEGORY_LAUNCHER)
-                                component = ComponentName(nextPackage, "com.example.jarvis.MainActivity")
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                                putExtra(EXTRA_TEAM_SCRIPT, scriptText)
-                                putExtra(EXTRA_TEAM_INDEX, nextIndex)
-                            }
-                            try { startActivity(nextIntent) } catch (_: Exception) {
-                                Toast.makeText(this@MainActivity, "Could not continue the team meeting.", Toast.LENGTH_LONG).show()
-                            }
+                            // Keep the unified JARVIS command center in the foreground.
+                            // Each speaker is represented by its own live HUD indicator.
+                            speakTeamTurn(scriptText, nextIndex)
+                        } else {
+                            activeTeamSpeaker = null
                         }
                     }
                 }
                 @Deprecated("Deprecated in Java")
                 override fun onError(utteranceId: String?) {
-                    runOnUiThread { setOrbState(WakeWordService.STATE_IDLE) }
+                    runOnUiThread {
+                        activeTeamSpeaker = null
+                        setOrbState(WakeWordService.STATE_IDLE)
+                    }
                 }
                 override fun onError(utteranceId: String?, errorCode: Int) {
-                    runOnUiThread { setOrbState(WakeWordService.STATE_IDLE) }
+                    runOnUiThread {
+                        activeTeamSpeaker = null
+                        setOrbState(WakeWordService.STATE_IDLE)
+                    }
                 }
             })
             tts?.speak(line, TextToSpeech.QUEUE_FLUSH, null, "team-turn-$index")
@@ -2792,6 +2815,214 @@ private fun demoReply(command: String, language: String): String {
             "mr-IN" -> "सर, तुमचा आदेश मिळाला. पूर्ण AI जोडणी पुढील आवृत्तीत येईल."
             "hi-IN" -> "सर, आपका आदेश मिल गया। पूर्ण AI कनेक्शन अगले संस्करण में आएगा।"
             else -> "Command received, Sir. Full AI connectivity will arrive in the next version."
+        }
+    }
+}
+
+@Composable
+private fun UnifiedTeamCommandCenter(
+    status: String,
+    transcript: List<Pair<String, String>>,
+    activeSpeaker: String?,
+    aiMode: String,
+    onTeamCouncil: () -> Unit,
+    onTeamStatus: () -> Unit,
+    onAskTeam: () -> Unit
+) {
+    val cyan = Color(0xFF20E8FF)
+    val navy = Color(0xFF020814)
+    val panel = Color(0xFF071B30)
+    val agents = listOf(
+        Triple("JARVIS", "Coordinator", Color(0xFF19DFFF)),
+        Triple("ULTRON", "Cybersecurity", Color(0xFFFF365D)),
+        Triple("MAYA", "Strategy & Analysis", Color(0xFFFFC247)),
+        Triple("BIJLI", "Execution & Automation", Color(0xFFB65CFF))
+    )
+    val pulse = rememberInfiniteTransition(label = "team-command-center")
+    val glow by pulse.animateFloat(
+        initialValue = 0.28f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse),
+        label = "reactor-glow"
+    )
+    val sweep by pulse.animateFloat(
+        initialValue = 0f, targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Restart),
+        label = "reactor-sweep"
+    )
+    Column(
+        modifier = Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(navy)
+            .border(1.dp, cyan.copy(alpha = 0.8f), RoundedCornerShape(22.dp))
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+        // Command-center header and live connection identity.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("JARVIS 4-AI", color = cyan, fontSize = 25.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+                Text("INTEGRATED COMMAND CENTER", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
+                Text("JARVIS  +  ULTRON  +  MAYA  +  BIJLI", color = Color(0xFFB8D8EF), fontSize = 10.sp)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text("● COMMAND CORE", color = Color(0xFF42F58D), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Text("MODE: ${aiMode.uppercase()}", color = cyan, fontSize = 9.sp)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+            listOf("⌂ मुख्य", "♟ टीम रिपोर्ट", "▥ विश्लेषण", "⌕ संशोधन", "◈ सुरक्षा").forEachIndexed { index, label ->
+                Box(
+                    Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
+                        .background(if (index == 0) Color(0xFF075A86) else Color(0xFF102744))
+                        .border(1.dp, cyan.copy(alpha = if (index == 0) 0.95f else 0.48f), RoundedCornerShape(8.dp))
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) { Text(label, color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.SemiBold) }
+            }
+        }
+        // Four specialist identities remain individually visible.
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
+            agents.forEach { (name, role, color) ->
+                val speaking = activeSpeaker == name
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                        .background(color.copy(alpha = if (speaking) 0.19f else 0.075f))
+                        .border(1.dp, color.copy(alpha = if (speaking) glow else 0.65f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 6.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("◉", color = color, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                    Text(name, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(role, color = Color(0xFFD4E4F2), fontSize = 7.sp, maxLines = 1)
+                    if (speaking) {
+                        TeamVoiceWave(color, Modifier.fillMaxWidth().height(18.dp), true)
+                        Text("SPEAKING", color = color, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                    } else {
+                        Text("TEAM MEMBER", color = Color(0xFF8FAFC8), fontSize = 7.sp)
+                    }
+                }
+            }
+        }
+        // Reactor is a visual identity only; no fabricated CPU/RAM/network readings.
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF041326)),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("AI CORE REACTOR", color = cyan, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
+                Box(Modifier.fillMaxWidth().height(188.dp), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val center = Offset(size.width / 2f, size.height / 2f)
+                        val radius = minOf(size.width * 0.30f, size.height * 0.39f)
+                        drawCircle(Color(0xFF087BFF).copy(alpha = 0.10f + glow * 0.08f), radius * 1.55f, center)
+                        drawCircle(cyan.copy(alpha = 0.75f), radius * 1.18f, center, style = Stroke(2.dp.toPx()))
+                        drawCircle(Color(0xFFB14CFF).copy(alpha = glow), radius, center, style = Stroke(3.dp.toPx()))
+                        drawCircle(Color(0xFF35AFFF).copy(alpha = 0.9f), radius * 0.78f, center, style = Stroke(1.5.dp.toPx()))
+                        drawCircle(cyan.copy(alpha = 0.45f), radius * 0.53f, center, style = Stroke(1.dp.toPx()))
+                        for (i in 0..23) {
+                            val angle = (i * 15.0 + sweep) * Math.PI / 180.0
+                            val inner = radius * 1.02f
+                            val outer = radius * if (i % 3 == 0) 1.28f else 1.17f
+                            val p1 = Offset(center.x + kotlin.math.cos(angle).toFloat() * inner, center.y + kotlin.math.sin(angle).toFloat() * inner)
+                            val p2 = Offset(center.x + kotlin.math.cos(angle).toFloat() * outer, center.y + kotlin.math.sin(angle).toFloat() * outer)
+                            drawLine(if (i % 3 == 0) Color(0xFFFF4DE1) else cyan.copy(alpha = 0.55f), p1, p2, 2.dp.toPx())
+                        }
+                        for (i in 0..5) {
+                            val y = size.height * (0.18f + i * 0.13f)
+                            drawLine(cyan.copy(alpha = 0.12f), Offset(size.width * 0.12f, y), Offset(size.width * 0.88f, y), 1.dp.toPx())
+                        }
+                        drawArc(Color(0xFF13DFFF).copy(alpha = 0.85f), sweep, 72f, false,
+                            topLeft = Offset(center.x - radius * 1.34f, center.y - radius * 1.34f),
+                            size = androidx.compose.ui.geometry.Size(radius * 2.68f, radius * 2.68f),
+                            style = Stroke(2.dp.toPx()))
+                        drawLine(Color(0xFF26DFFF).copy(alpha = glow * 0.45f), Offset(center.x, size.height * 0.04f), Offset(center.x, size.height * 0.96f), 1.dp.toPx())
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("4-AI", color = cyan, fontSize = 29.sp, fontWeight = FontWeight.Black)
+                        Text("FUSION CORE", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("JARVIS • ULTRON • MAYA • BIJLI", color = Color(0xFFB8D8EF), fontSize = 8.sp)
+                    }
+                }
+                Text(if (activeSpeaker != null) "$activeSpeaker • SPEAKING NOW" else "CORE VISUALIZATION • READY",
+                    color = if (activeSpeaker != null) Color(0xFF54F59A) else cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        // Live report panel is driven by the real Team Council transcript.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("UNIFIED TEAM REPORT", color = cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(if (transcript.isEmpty()) "WAITING FOR REPORT" else "LIVE • ${transcript.size} TURNS",
+                color = if (transcript.isEmpty()) Color(0xFF9DB4C8) else Color(0xFF42F58D), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = panel),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (transcript.isEmpty()) {
+                    Text("टीम काउन्सिल सुरू करा. प्रत्येक AI चे प्रत्यक्ष उत्तर येथे दिसेल आणि बोलताना संबंधित नावाजवळ waveform सक्रिय होईल.",
+                        color = Color(0xFFD8EAF6), fontSize = 11.sp)
+                } else {
+                    transcript.takeLast(8).forEachIndexed { index, (speaker, report) ->
+                        val color = agents.firstOrNull { it.first == speaker }?.third ?: cyan
+                        Row(verticalAlignment = Alignment.Top) {
+                            Column(Modifier.width(74.dp)) {
+                                Text(speaker, color = color, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                                if (activeSpeaker == speaker) TeamVoiceWave(color, Modifier.width(45.dp).height(17.dp), true)
+                            }
+                            Text(report, color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                        }
+                        if (index != transcript.takeLast(8).lastIndex) Spacer(Modifier.fillMaxWidth().height(1.dp).background(cyan.copy(alpha = 0.18f)))
+                    }
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = onTeamCouncil, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF075F88)), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)) {
+                Text("▶ TEAM COUNCIL", fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            }
+            Button(onClick = onTeamStatus, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF163A5D)), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)) {
+                Text("◉ TEAM STATUS", fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            }
+            Button(onClick = onAskTeam, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF56246F)), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)) {
+                Text("✦ ASK ALL", fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        // Module names are navigation-style labels until connected to real screens.
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0xFF061426)).padding(8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween) {
+            listOf("AI संशोधन", "टीम समन्वय", "ऑटोमेशन", "वेब शोध", "डेटा", "सायबर सुरक्षा").forEach { label ->
+                Text(label, color = cyan, fontSize = 7.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0xFF061426)).padding(8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("● CORE DISPLAY", color = Color(0xFF42F58D), fontSize = 8.sp)
+            Text("● FOUR AI ROLES", color = cyan, fontSize = 8.sp)
+            Text(if (transcript.isEmpty()) "● REPORT PENDING" else "● REPORT UPDATED", color = Color(0xFF42F58D), fontSize = 8.sp)
+        }
+        Text(status, color = Color(0xFF8FAFC8), fontSize = 8.sp, maxLines = 2)
+    }
+}
+
+@Composable
+private fun TeamVoiceWave(color: Color, modifier: Modifier = Modifier, active: Boolean) {
+    val transition = rememberInfiniteTransition(label = "voice-wave")
+    val phase by transition.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(600, easing = LinearEasing), RepeatMode.Restart),
+        label = "wave-phase"
+    )
+    Canvas(modifier) {
+        val bars = 13
+        val gap = size.width / (bars * 1.7f)
+        val barWidth = gap * 0.58f
+        for (i in 0 until bars) {
+            val x = i * gap + gap * 0.5f
+            val wave = if (active) kotlin.math.abs(kotlin.math.sin((phase * 6.28f + i * 0.72f).toDouble())).toFloat() else 0.18f
+            val h = size.height * (0.18f + wave * 0.78f)
+            drawLine(color.copy(alpha = if (active) 0.55f + wave * 0.45f else 0.45f), Offset(x, (size.height - h) / 2f), Offset(x, (size.height + h) / 2f), barWidth, cap = androidx.compose.ui.graphics.StrokeCap.Round)
         }
     }
 }
