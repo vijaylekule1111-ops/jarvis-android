@@ -1610,6 +1610,47 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             JarvisAccessibilityService.openAccessibilitySettings(this)
             return "Android Accessibility settings opened. Select JARVIS Phone Control and enable it yourself after reviewing the permission disclosure."
         }
+        if (!JarvisAccessibilityService.isEnabled(this)) {
+            return "Phone control is not enabled. Open Android Accessibility settings and manually enable JARVIS Phone Control first."
+        }
+
+        if (normalized in setOf("scroll down", "swipe up", "page down", "move down")) {
+            requestGestureConfirmation(
+                "Confirm scroll down",
+                "JARVIS will perform one upward swipe near the center of the screen. Continue?"
+            ) {
+                JarvisAccessibilityService.performSwipe(500, 820, 500, 260, 420L)
+            }
+            return "Scroll gesture requested. Confirm it in the Android dialog before JARVIS performs the swipe."
+        }
+        if (normalized in setOf("scroll up", "swipe down", "page up", "move up")) {
+            requestGestureConfirmation(
+                "Confirm scroll up",
+                "JARVIS will perform one downward swipe near the center of the screen. Continue?"
+            ) {
+                JarvisAccessibilityService.performSwipe(500, 260, 500, 820, 420L)
+            }
+            return "Scroll gesture requested. Confirm it in the Android dialog before JARVIS performs the swipe."
+        }
+
+        val tapMatch = Regex("^(?:tap|touch)\\s+(\\d{1,3})\\s*[, ]\\s*(\\d{1,3})$").find(normalized)
+        if (tapMatch != null) {
+            val x = tapMatch.groupValues[1].toInt()
+            val y = tapMatch.groupValues[2].toInt()
+            if (x !in 0..100 || y !in 0..100) {
+                return "Tap coordinates must be percentages from 0 to 100, for example: tap 50 50."
+            }
+            val nx = x * 10
+            val ny = y * 10
+            requestGestureConfirmation(
+                "Confirm screen tap",
+                "JARVIS will tap at ${x}% horizontal and ${y}% vertical screen position. Only continue if you can verify the target."
+            ) {
+                JarvisAccessibilityService.performTap(nx, ny)
+            }
+            return "Tap requested at ${x}%, ${y}%. Confirm the target in the Android dialog before JARVIS taps."
+        }
+
         val action = when (normalized) {
             "back", "go back", "press back", "navigate back" ->
                 JarvisAccessibilityService.NavigationAction.BACK
@@ -1624,13 +1665,34 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             else -> null
         } ?: return null
 
-        if (!JarvisAccessibilityService.isEnabled(this)) {
-            return "Phone control is not enabled. Open Android Accessibility settings and manually enable JARVIS Phone Control first."
-        }
         return if (JarvisAccessibilityService.performNavigation(action)) {
             "Phone navigation command completed."
         } else {
             "Android did not accept the navigation action. Check that JARVIS Phone Control is still enabled."
+        }
+    }
+
+    private fun requestGestureConfirmation(
+        title: String,
+        message: String,
+        action: () -> Boolean
+    ) {
+        runOnUiThread {
+            android.app.AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage(message)
+                .setNegativeButton("Cancel") { dialog, _ -> dialog.dismiss() }
+                .setPositiveButton("Confirm") { dialog, _ ->
+                    val performed = runCatching(action).getOrDefault(false)
+                    Toast.makeText(
+                        this,
+                        if (performed) "JARVIS gesture completed." else "Gesture was not accepted by Android.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    dialog.dismiss()
+                }
+                .setOnCancelListener { }
+                .show()
         }
     }
 
