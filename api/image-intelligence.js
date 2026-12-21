@@ -1,4 +1,4 @@
-const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 2_500_000; // Keep base64 image payload safely below Vercel's 4.5 MB function request limit.
 const HISTORY_NOTE = "Image history is stored only on the device; this endpoint does not retain uploaded images.";
 
 export default async function handler(req, res) {
@@ -41,8 +41,8 @@ export default async function handler(req, res) {
   if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image)) {
     return res.status(400).json({ error: "Invalid image data. Use JPEG, PNG, or WebP." });
   }
-  if (Buffer.byteLength(image, "utf8") > MAX_IMAGE_BYTES * 1.4) {
-    return res.status(413).json({ error: "Image is too large. Choose an image under 8 MB." });
+  if (Buffer.byteLength(image, "utf8") > Math.ceil(MAX_IMAGE_BYTES * 4 / 3) + 128) {
+    return res.status(413).json({ error: "Image payload exceeds the safe upload limit. The app should resize it automatically; please retry with a smaller photo." });
   }
   try {
     const upstream = await fetch("https://api.groq.com/openai/v1/chat/completions", {
