@@ -194,7 +194,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             var coreMode by remember { mutableStateOf(when (BuildConfig.FLAVOR) { "ultron" -> "Ultron (Light)"; "maya" -> "Maya (Agni)"; "bijli" -> "Bijli (Electricity)"; else -> "Jarvis (Thunder)" }) }
             var coreMenuExpanded by remember { mutableStateOf(false) }
             var soundEffects by remember { mutableStateOf(true) }
-            var reactorOutput by remember { mutableFloatStateOf(75f) }
             var input by remember { mutableStateOf("") }
             var status by remember { mutableStateOf("SYSTEM STANDBY") }
             var isLoading by remember { mutableStateOf(false) }
@@ -1079,23 +1078,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             GlobalIntelligencePanel(BuildConfig.FLAVOR, accent)
                         }
                         Spacer(Modifier.height(12.dp))
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("SYSTEM TELEMETRY", color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(onClick = { soundEffects = !soundEffects }) {
-                                    Text(if (soundEffects) "◖))" else "◖×", color = accent, fontSize = 17.sp)
-                                }
-                                TextButton(onClick = { soundEffects = !soundEffects }) {
-                                    Text(if (soundEffects) "Ⅱ" else "▶", color = Color(0xFF8B9BAA), fontSize = 17.sp)
-                                }
-                            }
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            CoreMetric("CORE OUTPUT", "SIMULATED")
-                            CoreMetric("HARMONIC FREQ", "SIMULATED")
-                            CoreMetric("CONTAINMENT", "SIMULATED")
-                        }
+                        // No synthetic reactor telemetry or fabricated power metrics.
                         Spacer(Modifier.height(16.dp))
                         Text("AI CORE MODE", modifier = Modifier.fillMaxWidth(), color = Color(0xFF91AFC3), fontSize = 11.sp)
                         Box(Modifier.fillMaxWidth()) {
@@ -1109,17 +1092,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     DropdownMenuItem(text = { Text(mode) }, onClick = { coreMode = mode; coreMenuExpanded = false })
                                 }
                             }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("REACTOR OUTPUT", color = Color(0xFF596579), fontSize = 10.sp)
-                            Text("${reactorOutput.toInt()}%", color = Color(0xFFEAF6FF), fontSize = 11.sp)
-                        }
-                        Slider(value = reactorOutput, onValueChange = { reactorOutput = it }, valueRange = 0f..100f,
-                            colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("LOW POWER", color = Color(0xFF91AFC3), fontSize = 9.sp)
-                            Text("MAX POWER", color = Color(0xFF7D8795), fontSize = 9.sp)
                         }
                         Spacer(Modifier.height(12.dp))
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
