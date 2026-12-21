@@ -1087,6 +1087,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             ) {
                                 Text("LIVE NEWS  /  DOCUMENTS", fontSize = 11.sp, letterSpacing = 1.sp)
                             }
+                            Spacer(Modifier.height(6.dp))
+                            OutlinedButton(
+                                onClick = { startActivity(Intent(this@MainActivity, ImageIntelligenceActivity::class.java)) },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = accent)
+                            ) {
+                                Text("IMAGE INTELLIGENCE  •  CAMERA / SEARCH / HISTORY", fontSize = 10.sp, letterSpacing = 0.6.sp)
+                            }
                         }
                         Spacer(Modifier.height(12.dp))
                         // No synthetic reactor telemetry or fabricated power metrics.
