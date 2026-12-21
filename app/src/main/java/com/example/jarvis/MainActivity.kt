@@ -1079,6 +1079,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             Spacer(Modifier.height(14.dp))
                             GlobalIntelligencePanel(BuildConfig.FLAVOR, accent)
                         }
+                        if (BuildConfig.FLAVOR == "jarvis") {
+                            OutlinedButton(
+                                onClick = { startActivity(Intent(this@MainActivity, NewsHubActivity::class.java)) },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = accent)
+                            ) {
+                                Text("LIVE NEWS  /  DOCUMENTS", fontSize = 11.sp, letterSpacing = 1.sp)
+                            }
+                        }
                         Spacer(Modifier.height(12.dp))
                         // No synthetic reactor telemetry or fabricated power metrics.
                         Spacer(Modifier.height(16.dp))
