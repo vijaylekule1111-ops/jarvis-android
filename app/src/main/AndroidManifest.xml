@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.CALL_PHONE" />
     <uses-permission android:name="com.example.ultron.permission.CONTROL" />
     <uses-permission android:name="com.example.jarvis.permission.INTERASSISTANT" />
     <queries>
@@ -44,6 +45,9 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name=".IronManHudActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name=".ImageIntelligenceActivity" android:exported="false" android:screenOrientation="unspecified" />
+        <activity android:name=".RailwayHubActivity" android:exported="false" android:screenOrientation="unspecified" />
+        <activity android:name=".NavigationHubActivity" android:exported="false" android:screenOrientation="unspecified" />
         <activity android:name=".NewsHubActivity" android:exported="false" android:screenOrientation="unspecified" />
         <activity android:name=".MainActivity" android:exported="true"
             android:permission="com.example.jarvis.permission.INTERASSISTANT" />
