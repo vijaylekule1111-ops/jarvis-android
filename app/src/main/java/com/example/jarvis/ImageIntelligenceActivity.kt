@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.HttpURLConnection
@@ -202,9 +203,37 @@ class ImageIntelligenceActivity : ComponentActivity() {
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val response = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val json = JSONObject(response)
-            if (code !in 200..299) throw IllegalStateException(json.optString("error", "HTTP $code"))
+            val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty().trim()
+            if (response.isBlank()) {
+                throw IllegalStateException("Image service returned an empty response (HTTP $code).")
+            }
+
+            // The API normally returns a JSON object. Some proxy/runtime failures return
+            // plain text (for example, a Vercel error page); never force-cast that to JSONObject.
+            val parsed = runCatching { JSONTokener(response).nextValue() }.getOrElse {
+                throw IllegalStateException("Image service returned an unreadable response (HTTP $code).")
+            }
+            val json = when (parsed) {
+                is JSONObject -> parsed
+                is String -> {
+                    if (code !in 200..299) {
+                        throw IllegalStateException(parsed.take(300).ifBlank { "Image service failed (HTTP $code)." })
+                    }
+                    if (body.optString("action") == "analyze") {
+                        // Accept a plain-text model response as the analysis reply.
+                        JSONObject().put("reply", parsed)
+                    } else {
+                        throw IllegalStateException("Image search returned a non-JSON response. Please try again.")
+                    }
+                }
+                is JSONArray -> throw IllegalStateException("Image service returned a JSON array; an object was expected.")
+                else -> throw IllegalStateException("Image service returned an unsupported response type.")
+            }
+
+            if (code !in 200..299) {
+                val message = json.optString("error").ifBlank { "Image service failed (HTTP $code)." }
+                throw IllegalStateException(message.take(300))
+            }
             return json
         } finally { connection.disconnect() }
     }
