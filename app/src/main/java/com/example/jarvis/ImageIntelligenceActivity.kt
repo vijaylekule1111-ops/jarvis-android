@@ -94,8 +94,8 @@ class ImageIntelligenceActivity : ComponentActivity() {
                                         saveHistory(bitmap, selectedOrigin, question, answer)
                                         history = readHistory()
                                     }.onFailure { error ->
-                                        status = "ANALYSIS FAILED"
-                                        Toast.makeText(this@ImageIntelligenceActivity, error.message ?: "Analysis failed", Toast.LENGTH_LONG).show()
+                                        status = "ANALYSIS FAILED • DETAILS SHOWN BELOW"
+                                        answer = "IMAGE ANALYSIS ERROR\n" + (error.message ?: error.javaClass.simpleName)
                                     }
                                 }
                             }.start()
@@ -122,8 +122,8 @@ class ImageIntelligenceActivity : ComponentActivity() {
                                             searchResults = (0 until items.length()).mapNotNull { items.optJSONObject(it) }
                                             status = "IMAGE SEARCH • ${searchResults.size} RESULTS"
                                         }.onFailure { error ->
-                                            status = "IMAGE SEARCH FAILED"
-                                            Toast.makeText(this@ImageIntelligenceActivity, error.message ?: "Search failed", Toast.LENGTH_LONG).show()
+                                            status = "IMAGE SEARCH FAILED • DETAILS SHOWN BELOW"
+                                            answer = "IMAGE SEARCH ERROR\n" + (error.message ?: error.javaClass.simpleName)
                                         }
                                     }
                                 }.start()
