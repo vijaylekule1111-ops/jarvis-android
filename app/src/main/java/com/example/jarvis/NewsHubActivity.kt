@@ -116,10 +116,4 @@ class NewsHubActivity : ComponentActivity() {
         }
     }
 
-    override fun onBackPressed() {
-        setContent {
-            // Back navigation is handled by the Android system when the user exits this hub.
-        }
-        super.onBackPressed()
-    }
 }
