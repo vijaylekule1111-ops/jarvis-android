@@ -77,6 +77,14 @@ private val Navy = Color(0xFF050B16)
 private val Panel = Color(0xFF0B1A2B)
 private val Cyan = Color(0xFF45D7FF)
 private val Muted = Color(0xFF9AB4C9)
+
+private data class QueuedExternalCommand(
+    val command: String,
+    val replyToPackage: String,
+    val messageId: String,
+    val queuedAt: Long = System.currentTimeMillis()
+)
+
 private const val JARVIS_API_URL = "https://jarvis-android-sigma.vercel.app/api/chat"
 
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
@@ -101,6 +109,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var councilTranscript by mutableStateOf<List<Pair<String, String>>>(emptyList())
     private var activeTeamSpeaker by mutableStateOf<String?>(null)
     private val pendingTeamQuestionIds = mutableMapOf<String, String>()
+    private val completedTeamQuestionIds = LinkedHashSet<String>()
+    private val failedTeamQuestionTargets = mutableListOf<String>()
     private var teamQuestionReceived = 0
     private var activeTeamQuestion: String? = null
     private var tts: TextToSpeech? = null
@@ -198,6 +208,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             var input by remember { mutableStateOf("") }
             var status by remember { mutableStateOf("SYSTEM STANDBY") }
             var isLoading by remember { mutableStateOf(false) }
+            val deferredExternalCommands = remember { java.util.ArrayDeque<QueuedExternalCommand>() }
+            var deferredQueueRevision by remember { mutableIntStateOf(0) }
             var skipAutoRouteOnce by remember { mutableStateOf(false) }
             var aiMode by remember { mutableStateOf(if (BuildConfig.FLAVOR == "jarvis") getSharedPreferences("jarvis_ai_settings", MODE_PRIVATE).getString("ai_mode", "online") ?: "online" else "online") }
             var offlineReady by remember { mutableStateOf(false) }
@@ -269,7 +281,26 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     command.startsWith("LIVE TEAM STATUS CHECK", ignoreCase = true)
                 // A status probe must still be answered when an assistant's normal
                 // AI request is busy; it is a lightweight transport-level response.
-                if (command.isBlank() || (isLoading && !isTeamStatusProbe)) return
+                if (command.isBlank()) return
+                if (isLoading && !isTeamStatusProbe) {
+                    val replyTo = pendingIncomingReplyTo
+                    val messageId = pendingIncomingMessageId
+                    if (BuildConfig.FLAVOR != "jarvis" && !replyTo.isNullOrBlank() && !messageId.isNullOrBlank()) {
+                        if (deferredExternalCommands.size >= 8) {
+                            runCatching { sendAssistantReply(replyTo, "Assistant is busy and its request queue is full. Please retry shortly.", messageId) }
+                            pendingIncomingReplyTo = null
+                            pendingIncomingMessageId = null
+                        } else {
+                            deferredExternalCommands.addLast(QueuedExternalCommand(command, replyTo, messageId))
+                            deferredQueueRevision += 1
+                            pendingIncomingReplyTo = null
+                            pendingIncomingMessageId = null
+                            messages = messages + ("SYSTEM" to "Incoming request queued while this assistant finishes its current task. It will be processed automatically.")
+                            status = "BUSY • REQUEST QUEUED"
+                        }
+                    }
+                    return
+                }
 
                 // A transport probe should not depend on cloud AI availability.
                 // Reply locally and preserve the original message ID for correlation.
@@ -525,9 +556,22 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
                 if (command.startsWith("__INTERAPP_REPLY__:", ignoreCase = true)) {
                     val reply = command.substringAfter(":").trim()
+                    val rawMessageId = pendingExternalMessageId
+                    if (!rawMessageId.isNullOrBlank() && completedTeamQuestionIds.contains(rawMessageId)) {
+                        messages = messages + ("SYSTEM" to "Duplicate Team Council reply ignored for message ${rawMessageId.take(8)}.")
+                        input = ""
+                        pendingExternalMessageId = null
+                        pendingExternalSender = null
+                        pendingIncomingMessageId = null
+                        return
+                    }
                     val sender = pendingExternalSender?.substringAfterLast(".")?.uppercase(Locale.ROOT) ?: "ASSISTANT"
-                    val messageId = pendingExternalMessageId?.take(8)?.let { " • $it" } ?: ""
-                    val correlatedTeamName = pendingExternalMessageId?.let { pendingTeamQuestionIds.remove(it) }
+                    val messageId = rawMessageId?.take(8)?.let { " • $it" } ?: ""
+                    val correlatedTeamName = rawMessageId?.let { pendingTeamQuestionIds.remove(it) }
+                    if (correlatedTeamName != null && !rawMessageId.isNullOrBlank()) {
+                        completedTeamQuestionIds.add(rawMessageId)
+                        while (completedTeamQuestionIds.size > 100) completedTeamQuestionIds.remove(completedTeamQuestionIds.first())
+                    }
                     messages = messages + ("$sender REPLY$messageId" to reply)
                     if (correlatedTeamName != null) {
                         teamQuestionReceived += 1
@@ -611,7 +655,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     Regex("^ask\\s+(?:ultron|maya|bijli).*(?:independently|separately)", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).containsMatchIn(command.trim())
                 )
                 if (isTeamQuestionRequest) {
-                    if (pendingTeamQuestionIds.isNotEmpty()) {
+                    if (activeTeamQuestion != null || pendingTeamQuestionIds.isNotEmpty()) {
                         messages = messages + ("JARVIS" to "A team question is already waiting for replies. Please wait for it to finish before starting another.")
                         input = ""
                         status = "TEAM QUESTION ALREADY RUNNING"
@@ -623,6 +667,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Triple("BIJLI", "com.example.bijli", "bijli")
                     )
                     councilTranscript = emptyList()
+                    completedTeamQuestionIds.clear()
+                    failedTeamQuestionTargets.clear()
                     teamQuestionReceived = 0
                     activeTeamQuestion = command
                     messages = messages + ("YOU" to command) + ("JARVIS" to "Sending your question to the three specialist apps. I will count only their actual correlated AI answers.")
@@ -641,18 +687,25 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     ${command.take(3500)}
                                 """.trimIndent()
                                 try {
-                                    val id = sendAssistantCommand(packageName, assistantId, specialistPrompt, "com.example.jarvis")
+                                    val id = java.util.UUID.randomUUID().toString()
+                                    // Register before launching: a fast reply must never beat correlation setup.
                                     pendingTeamQuestionIds[id] = name
+                                    sendAssistantCommand(packageName, assistantId, specialistPrompt, "com.example.jarvis", id)
                                     messages = messages + ("JARVIS" to "$name question sent (${id.take(8)}). Waiting for its actual answer.")
                                 } catch (error: Exception) {
+                                    pendingTeamQuestionIds.entries.removeAll { it.value == name }
+                                    failedTeamQuestionTargets.add(name)
                                     messages = messages + ("JARVIS" to "$name could not be contacted: ${error.message ?: "launch failed"}.")
                                 }
                                 if (index == targets.lastIndex) {
                                     status = "TEAM QUESTION • WAITING FOR 3 ANSWERS"
                                     handler.postDelayed({
-                                        if (!isFinishing && pendingTeamQuestionIds.isNotEmpty()) {
-                                            val missing = pendingTeamQuestionIds.values.toList()
-                                            messages = messages + ("JARVIS" to "Team question timed out. No answer received from: ${missing.joinToString(", ")}. Received $teamQuestionReceived/3 actual answers.")
+                                        if (!isFinishing && activeTeamQuestion != null && teamQuestionReceived < 3) {
+                                            val missing = (pendingTeamQuestionIds.values.toList() + failedTeamQuestionTargets).distinct()
+                                            val detail = if (missing.isEmpty()) "No outstanding assistant was recorded." else "No valid answer from: ${missing.joinToString(", ")}."
+                                            messages = messages + ("JARVIS" to "Team question timed out. $detail Received $teamQuestionReceived/3 actual answers. Pending requests have been cleared; start a new Council test to retry.")
+                                            pendingTeamQuestionIds.clear()
+                                            activeTeamQuestion = null
                                             status = "TEAM QUESTION • PARTIAL TIMEOUT"
                                         }
                                     }, 60000L)
@@ -971,6 +1024,21 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
             val incomingVoiceCommand = pendingExternalCommand
             val incomingMessageId = pendingIncomingMessageId
+            LaunchedEffect(isLoading, deferredQueueRevision) {
+                if (!isLoading && deferredExternalCommands.isNotEmpty()) {
+                    val queued = deferredExternalCommands.removeFirst()
+                    deferredQueueRevision += 1
+                    if (System.currentTimeMillis() - queued.queuedAt > 60_000L) {
+                        runCatching {
+                            sendAssistantReply(queued.replyToPackage, "Request expired while waiting for the assistant to become available. Please retry.", queued.messageId)
+                        }
+                    } else {
+                        pendingIncomingReplyTo = queued.replyToPackage
+                        pendingIncomingMessageId = queued.messageId
+                        submitCommand(queued.command)
+                    }
+                }
+            }
             LaunchedEffect(incomingVoiceCommand, incomingMessageId) {
                 if (!incomingVoiceCommand.isNullOrBlank()) {
                     val replyTo = pendingIncomingReplyTo
@@ -1744,8 +1812,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun sendAssistantCommand(packageName: String, assistant: String, command: String, replyToPackage: String? = null): String {
-        val messageId = java.util.UUID.randomUUID().toString()
+    private fun sendAssistantCommand(
+        packageName: String,
+        assistant: String,
+        command: String,
+        replyToPackage: String? = null,
+        messageId: String = java.util.UUID.randomUUID().toString()
+    ): String {
         // Launch the known exported activity explicitly. This avoids package-visibility
         // lookup failures on Android while keeping each flavor's application ID distinct.
         val launch = Intent(Intent.ACTION_MAIN).apply {
