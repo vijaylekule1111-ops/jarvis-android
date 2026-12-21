@@ -29,6 +29,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
@@ -849,6 +850,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     return
                 }
 
+                val accessibilityReply = handleAccessibilityCommand(command)
+                if (accessibilityReply != null) {
+                    messages = messages + ("YOU" to command) + ("JARVIS" to accessibilityReply)
+                    input = ""
+                    status = "ANDROID ACCESSIBILITY CONTROL"
+                    speak(accessibilityReply, language)
+                    return
+                }
+
                 val mayaReply = handleMayaControlCommand(command)
                 if (mayaReply != null) {
                     messages = messages + ("YOU" to command) + ("MAYA" to mayaReply)
@@ -1038,59 +1048,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             Spacer(Modifier.height(14.dp))
                             GlobalIntelligencePanel(BuildConfig.FLAVOR, accent)
                         }
-                        Spacer(Modifier.height(12.dp))
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("SYSTEM TELEMETRY", color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(onClick = { soundEffects = !soundEffects }) {
-                                    Text(if (soundEffects) "◖))" else "◖×", color = accent, fontSize = 17.sp)
-                                }
-                                TextButton(onClick = { soundEffects = !soundEffects }) {
-                                    Text(if (soundEffects) "Ⅱ" else "▶", color = Color(0xFF8B9BAA), fontSize = 17.sp)
-                                }
-                            }
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            CoreMetric("CORE OUTPUT", "SIMULATED")
-                            CoreMetric("HARMONIC FREQ", "SIMULATED")
-                            CoreMetric("CONTAINMENT", "SIMULATED")
-                        }
+                        ElementalPowerHud(
+                            flavor = BuildConfig.FLAVOR,
+                            status = status,
+                            transcript = councilTranscript,
+                            activeSpeaker = activeTeamSpeaker
+                        )
                         Spacer(Modifier.height(16.dp))
-                        Text("AI CORE MODE", modifier = Modifier.fillMaxWidth(), color = Color(0xFF91AFC3), fontSize = 11.sp)
-                        Box(Modifier.fillMaxWidth()) {
-                            OutlinedButton(onClick = { coreMenuExpanded = true }, modifier = Modifier.fillMaxWidth(),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = accent)) {
-                                Text(coreMode, modifier = Modifier.weight(1f))
-                                Text("⌄")
-                            }
-                            DropdownMenu(expanded = coreMenuExpanded, onDismissRequest = { coreMenuExpanded = false }) {
-                                listOf("Jarvis (Thunder)", "Ultron (Light)", "Maya (Agni)", "Bijli (Electricity)").forEach { mode ->
-                                    DropdownMenuItem(text = { Text(mode) }, onClick = { coreMode = mode; coreMenuExpanded = false })
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("REACTOR OUTPUT", color = Color(0xFF596579), fontSize = 10.sp)
-                            Text("${reactorOutput.toInt()}%", color = Color(0xFFEAF6FF), fontSize = 11.sp)
-                        }
-                        Slider(value = reactorOutput, onValueChange = { reactorOutput = it }, valueRange = 0f..100f,
-                            colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("LOW POWER", color = Color(0xFF91AFC3), fontSize = 9.sp)
-                            Text("MAX POWER", color = Color(0xFF7D8795), fontSize = 9.sp)
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("SOUND EFFECTS", color = Color(0xFF596579), fontSize = 11.sp, modifier = Modifier.weight(1f))
-                            Switch(checked = soundEffects, onCheckedChange = { soundEffects = it })
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Text(when (BuildConfig.FLAVOR) { "ultron" -> "ULTRON IS ONLINE"; "maya" -> "MAYA CORE ONLINE"; "bijli" -> "BIJLI CORE ONLINE"; else -> "JARVIS CORE ONLINE" },
-                            color = Color(0xFFEAF6FF), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                        Text(status, color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp)
-                        Spacer(Modifier.height(14.dp))
                         Text("VOICE LANGUAGE", color = Color(0xFF91AFC3), fontSize = 11.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             LanguageChip("English", "en-IN", language) { language = it }
@@ -1624,6 +1588,112 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
         }, 2600L)
         return "Bijli ke paas thodi der hi rukna, baad mein mere paas hi aana, mere boss."
+    }
+
+    private fun handleAccessibilityCommand(command: String): String? {
+        if (BuildConfig.FLAVOR != "jarvis") return null
+        val normalized = command.trim().lowercase(Locale.ROOT)
+            .replace(Regex("\\s+"), " ")
+        if (normalized in setOf(
+                "accessibility status", "check accessibility status", "phone control status"
+            )) {
+            return if (JarvisAccessibilityService.isEnabled(this)) {
+                "JARVIS Accessibility Service is enabled. Explicit phone navigation commands are available."
+            } else {
+                "JARVIS Accessibility Service is not enabled. Say 'open accessibility settings' and enable JARVIS Phone Control manually."
+            }
+        }
+        if (normalized in setOf(
+                "open accessibility settings", "enable accessibility service",
+                "setup accessibility", "set up accessibility"
+            )) {
+            JarvisAccessibilityService.openAccessibilitySettings(this)
+            return "Android Accessibility settings opened. Select JARVIS Phone Control and enable it yourself after reviewing the permission disclosure."
+        }
+        if (!JarvisAccessibilityService.isEnabled(this)) {
+            return "Phone control is not enabled. Open Android Accessibility settings and manually enable JARVIS Phone Control first."
+        }
+
+        if (normalized in setOf("scroll down", "swipe up", "page down", "move down")) {
+            requestGestureConfirmation(
+                "Confirm scroll down",
+                "JARVIS will perform one upward swipe near the center of the screen. Continue?"
+            ) {
+                JarvisAccessibilityService.performSwipe(500, 820, 500, 260, 420L)
+            }
+            return "Scroll gesture requested. Confirm it in the Android dialog before JARVIS performs the swipe."
+        }
+        if (normalized in setOf("scroll up", "swipe down", "page up", "move up")) {
+            requestGestureConfirmation(
+                "Confirm scroll up",
+                "JARVIS will perform one downward swipe near the center of the screen. Continue?"
+            ) {
+                JarvisAccessibilityService.performSwipe(500, 260, 500, 820, 420L)
+            }
+            return "Scroll gesture requested. Confirm it in the Android dialog before JARVIS performs the swipe."
+        }
+
+        val tapMatch = Regex("^(?:tap|touch)\\s+(\\d{1,3})\\s*[, ]\\s*(\\d{1,3})$").find(normalized)
+        if (tapMatch != null) {
+            val x = tapMatch.groupValues[1].toInt()
+            val y = tapMatch.groupValues[2].toInt()
+            if (x !in 0..100 || y !in 0..100) {
+                return "Tap coordinates must be percentages from 0 to 100, for example: tap 50 50."
+            }
+            val nx = x * 10
+            val ny = y * 10
+            requestGestureConfirmation(
+                "Confirm screen tap",
+                "JARVIS will tap at ${x}% horizontal and ${y}% vertical screen position. Only continue if you can verify the target."
+            ) {
+                JarvisAccessibilityService.performTap(nx, ny)
+            }
+            return "Tap requested at ${x}%, ${y}%. Confirm the target in the Android dialog before JARVIS taps."
+        }
+
+        val action = when (normalized) {
+            "back", "go back", "press back", "navigate back" ->
+                JarvisAccessibilityService.NavigationAction.BACK
+            "home", "go home", "open home screen", "go to home screen" ->
+                JarvisAccessibilityService.NavigationAction.HOME
+            "recent apps", "show recent apps", "open recent apps" ->
+                JarvisAccessibilityService.NavigationAction.RECENT_APPS
+            "open notifications", "show notifications", "pull down notifications" ->
+                JarvisAccessibilityService.NavigationAction.NOTIFICATIONS
+            "open quick settings", "show quick settings" ->
+                JarvisAccessibilityService.NavigationAction.QUICK_SETTINGS
+            else -> null
+        } ?: return null
+
+        return if (JarvisAccessibilityService.performNavigation(action)) {
+            "Phone navigation command completed."
+        } else {
+            "Android did not accept the navigation action. Check that JARVIS Phone Control is still enabled."
+        }
+    }
+
+    private fun requestGestureConfirmation(
+        title: String,
+        message: String,
+        action: () -> Boolean
+    ) {
+        runOnUiThread {
+            android.app.AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage(message)
+                .setNegativeButton("Cancel") { dialog, _ -> dialog.dismiss() }
+                .setPositiveButton("Confirm") { dialog, _ ->
+                    val performed = runCatching(action).getOrDefault(false)
+                    Toast.makeText(
+                        this,
+                        if (performed) "JARVIS gesture completed." else "Gesture was not accepted by Android.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    dialog.dismiss()
+                }
+                .setOnCancelListener { }
+                .show()
+        }
     }
 
     private fun handleMasterControlCommand(command: String): String? {
@@ -3024,5 +3094,146 @@ private fun TeamVoiceWave(color: Color, modifier: Modifier = Modifier, active: B
             val h = size.height * (0.18f + wave * 0.78f)
             drawLine(color.copy(alpha = if (active) 0.55f + wave * 0.45f else 0.45f), Offset(x, (size.height - h) / 2f), Offset(x, (size.height + h) / 2f), barWidth, cap = androidx.compose.ui.graphics.StrokeCap.Round)
         }
+    }
+}
+
+
+@Composable
+private fun ElementalPowerHud(
+    flavor: String,
+    status: String,
+    transcript: List<Pair<String, String>>,
+    activeSpeaker: String?
+) {
+    data class PowerMode(val id: String, val title: String, val power: String, val primary: Color, val secondary: Color)
+    val modes = listOf(
+        PowerMode("jarvis", "JARVIS", "THUNDER", Color(0xFF00E5FF), Color(0xFF087BFF)),
+        PowerMode("ultron", "ULTRON", "LIGHT", Color(0xFFF4F8FF), Color(0xFFFF365D)),
+        PowerMode("maya", "MAYA", "AGNI", Color(0xFFFF762E), Color(0xFFFFC247)),
+        PowerMode("bijli", "BIJLI", "ELECTRICITY", Color(0xFFD5FF35), Color(0xFF00E89A))
+    )
+    val defaultMode = modes.firstOrNull { it.id == flavor }?.id ?: "jarvis"
+    var selected by remember(flavor) { mutableStateOf(defaultMode) }
+    val mode = modes.first { it.id == selected }
+    val transition = rememberInfiniteTransition(label = "elemental-hud")
+    val rotation by transition.animateFloat(
+        initialValue = 0f, targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(14000, easing = LinearEasing), RepeatMode.Restart),
+        label = "elemental-rotation"
+    )
+    val pulse by transition.animateFloat(
+        initialValue = 0.42f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Reverse),
+        label = "elemental-pulse"
+    )
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+            .background(Color(0xFF020914))
+            .border(1.dp, mode.primary.copy(alpha = 0.72f), RoundedCornerShape(22.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("NEXUS // ELEMENTAL OS", color = mode.primary, fontSize = 16.sp,
+                    fontWeight = FontWeight.Black, letterSpacing = 1.5.sp)
+                Text("FOUR-CORE COMMAND INTERFACE  •  v4.0", color = Color(0xFFB5D1E5),
+                    fontSize = 8.sp, letterSpacing = 1.sp)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text("● CORE READY", color = Color(0xFF42F58D), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Text("ACTIVE THEME: ${mode.title}", color = mode.primary, fontSize = 8.sp)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            modes.forEach { item ->
+                val active = item.id == selected
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                        .background(item.primary.copy(alpha = if (active) 0.18f else 0.055f))
+                        .border(1.dp, item.primary.copy(alpha = if (active) 0.95f else 0.35f), RoundedCornerShape(10.dp))
+                        .clickable { selected = item.id }
+                        .padding(vertical = 9.dp, horizontal = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(item.title, color = item.primary, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(item.power, color = Color(0xFFD4E6F4), fontSize = 6.sp, maxLines = 1)
+                    if (active) Text("ACTIVE", color = item.primary, fontSize = 6.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(0.9f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("SYSTEM DIAGNOSTICS", color = mode.primary, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                Text("APP IDENTITY", color = Color(0xFF829EB4), fontSize = 7.sp)
+                Text(flavor.uppercase(Locale.ROOT), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("TEAM CHANNEL", color = Color(0xFF829EB4), fontSize = 7.sp)
+                Text(if (activeSpeaker == null) "IDLE" else "ACTIVE", color = if (activeSpeaker == null) Color(0xFF9CB3C5) else Color(0xFF42F58D), fontSize = 9.sp)
+            }
+            Box(Modifier.weight(1.4f).height(190.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val center = Offset(size.width / 2f, size.height / 2f)
+                    val radius = minOf(size.width * 0.38f, size.height * 0.38f)
+                    drawCircle(mode.primary.copy(alpha = 0.07f + pulse * 0.06f), radius * 1.45f, center)
+                    drawCircle(mode.primary.copy(alpha = 0.82f), radius * 1.12f, center, style = Stroke(2.dp.toPx()))
+                    drawCircle(mode.secondary.copy(alpha = 0.82f), radius * 0.91f, center, style = Stroke(3.dp.toPx()))
+                    drawCircle(mode.primary.copy(alpha = 0.55f), radius * 0.70f, center, style = Stroke(1.dp.toPx()))
+                    drawCircle(mode.secondary.copy(alpha = 0.32f), radius * 0.48f, center, style = Stroke(1.dp.toPx()))
+                    for (i in 0 until 36) {
+                        val angle = Math.toRadians(i * 10.0 + rotation)
+                        val inner = radius * 1.18f
+                        val outer = radius * if (i % 3 == 0) 1.36f else 1.27f
+                        val a = Offset(center.x + kotlin.math.cos(angle).toFloat() * inner, center.y + kotlin.math.sin(angle).toFloat() * inner)
+                        val b = Offset(center.x + kotlin.math.cos(angle).toFloat() * outer, center.y + kotlin.math.sin(angle).toFloat() * outer)
+                        drawLine(if (i % 3 == 0) mode.secondary else mode.primary.copy(alpha = 0.55f), a, b, 2.dp.toPx())
+                    }
+                    for (i in 0..5) {
+                        val y = size.height * (0.12f + i * 0.15f)
+                        drawLine(mode.primary.copy(alpha = 0.12f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+                    }
+                    drawArc(mode.primary.copy(alpha = 0.9f), rotation, 88f, false,
+                        topLeft = Offset(center.x - radius * 1.28f, center.y - radius * 1.28f),
+                        size = androidx.compose.ui.geometry.Size(radius * 2.56f, radius * 2.56f),
+                        style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("NEXUS", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+                    Text("FOUR-CORE", color = mode.primary, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Text("REACTOR", color = Color(0xFFB8D5E8), fontSize = 7.sp)
+                }
+            }
+            Column(Modifier.weight(0.9f), verticalArrangement = Arrangement.spacedBy(7.dp),
+                horizontalAlignment = Alignment.End) {
+                Text("NEURAL STREAM", color = mode.primary, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                Text("TEAM REPORT", color = Color(0xFF829EB4), fontSize = 7.sp)
+                Text("${transcript.size} REAL TURNS", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("CURRENT SPEAKER", color = Color(0xFF829EB4), fontSize = 7.sp)
+                Text(activeSpeaker ?: "NONE", color = if (activeSpeaker == null) Color(0xFF9CB3C5) else mode.secondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+            .background(Color(0xFF06182A)).padding(10.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("LIVE NEURAL STREAM", color = mode.primary, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text(if (activeSpeaker == null) "STANDBY" else "● SPEAKING", color = if (activeSpeaker == null) Color(0xFF9CB3C5) else Color(0xFF42F58D), fontSize = 8.sp)
+            }
+            Spacer(Modifier.height(6.dp))
+            if (transcript.isEmpty()) {
+                Text("Awaiting actual Team Council responses…", color = Color(0xFFB8D0E1), fontSize = 10.sp)
+            } else {
+                transcript.takeLast(3).forEach { (speaker, reply) ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
+                        Text(speaker, color = modes.firstOrNull { it.title == speaker }?.primary ?: mode.primary,
+                            fontSize = 8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(58.dp))
+                        Text(reply, color = Color.White, fontSize = 9.sp, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text("STATUS  •  ${status.take(100)}", color = Color(0xFF8CA8BD), fontSize = 8.sp, maxLines = 2)
+        }
+        Text("POWER MODE SWITCHES THE HUD THEME ONLY • INSTALLED AI IDENTITY REMAINS ${flavor.uppercase(Locale.ROOT)}",
+            color = Color(0xFF7895AA), fontSize = 7.sp, letterSpacing = 0.35.sp)
     }
 }

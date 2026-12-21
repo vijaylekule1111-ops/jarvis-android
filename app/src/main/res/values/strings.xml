@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="jarvis_accessibility_service_description">Allows JARVIS to perform navigation and explicitly requested gestures after you enable this service in Android Settings. It does not read screen text or transmit screen contents.</string>
+</resources>
