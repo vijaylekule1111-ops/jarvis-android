@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractReadableText, fetchOriginalSources, isSafeSourceUrl } from "../api/source-verification.js";
+import { extractReadableText, fetchOriginalSources, isPublicAddress, isSafeSourceUrl } from "../api/source-verification.js";
 
 test("only ordinary public hostname HTTP(S) source URLs are accepted", () => {
   assert.equal(isSafeSourceUrl("https://www.example.com/article"), true);
@@ -10,6 +10,14 @@ test("only ordinary public hostname HTTP(S) source URLs are accepted", () => {
     "http://127.0.0.1/", "http://10.0.0.1/", "http://169.254.169.254/latest/meta-data/",
     "http://192.168.1.1/", "http://service.local/", "https://user:pass@example.com/"
   ]) assert.equal(isSafeSourceUrl(url), false, url);
+});
+
+test("private and reserved IP destinations are rejected", () => {
+  for (const address of ["127.0.0.1", "10.0.0.2", "169.254.169.254", "192.168.1.1", "::1", "fc00::1", "fe80::1", "2001:db8::1"]) {
+    assert.equal(isPublicAddress(address), false, address);
+  }
+  assert.equal(isPublicAddress("93.184.216.34"), true);
+  assert.equal(isPublicAddress("2606:4700:4700::1111"), true);
 });
 
 test("HTML extraction removes scripts and navigation and decodes common entities", () => {
@@ -30,13 +38,13 @@ test("original page is marked checked only after readable HTML is fetched", asyn
 
 test("unsafe redirect target is rejected and source remains snippet-only", async () => {
   const fetchMock = async () => new Response(null, { status: 302, headers: { location: "http://127.0.0.1/private" } });
-  const [result] = await fetchOriginalSources([{ title: "Redirect", url: "https://example.com/go" }], fetchMock);
+  const publicLookup = async () => [{ address: "93.184.216.34", family: 4 }];\n  const [result] = await fetchOriginalSources([{ title: "Redirect", url: "https://example.com/go" }], fetchMock, publicLookup);
   assert.equal(result.pageStatus, "rejected_redirect");
   assert.equal(result.pageText, "");
 });
 
 test("failed source fetch is never upgraded to page-checked", async () => {
   const fetchMock = async () => { throw new Error("network down"); };
-  const [result] = await fetchOriginalSources([{ title: "Unavailable", url: "https://example.com/a" }], fetchMock);
+  const publicLookup = async () => [{ address: "93.184.216.34", family: 4 }];\n  const [result] = await fetchOriginalSources([{ title: "Unavailable", url: "https://example.com/a" }], fetchMock, publicLookup);
   assert.equal(result.pageStatus, "fetch_error");
 });
