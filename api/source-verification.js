@@ -1,3 +1,6 @@
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
+
 const MAX_SOURCE_BYTES = 1024 * 1024;
 const MAX_SOURCE_CHARS = 7000;
 const FETCH_TIMEOUT_MS = 3500;
@@ -16,6 +19,44 @@ export function isSafeSourceUrl(rawUrl) {
     if (/^[0-9.]+$/.test(host) || host.includes(":")) return false;
     if (!host.includes(".") || host.length > 253) return false;
     return true;
+  } catch {
+    return false;
+  }
+}
+
+export function isPublicAddress(address) {
+  const family = isIP(address);
+  if (family === 4) {
+    const parts = address.split(".").map(Number);
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
+    if (a === 100 && b >= 64 && b <= 127) return false;
+    if (a === 169 && b === 254) return false;
+    if (a === 172 && b >= 16 && b <= 31) return false;
+    if (a === 192 && (b === 0 || b === 168)) return false;
+    if (a === 198 && (b === 18 || b === 19 || b === 51)) return false;
+    if (a === 203 && b === 0) return false;
+    return true;
+  }
+  if (family === 6) {
+    const value = address.toLowerCase();
+    // Accept only global-unicast IPv6; reject mapped, loopback, link-local,
+    // unique-local, multicast, unspecified, and documentation ranges.
+    if (value.startsWith("::") || value.startsWith("::ffff:") ||
+        value.startsWith("fc") || value.startsWith("fd") ||
+        value.startsWith("fe8") || value.startsWith("fe9") ||
+        value.startsWith("fea") || value.startsWith("feb") ||
+        value.startsWith("ff") || value.startsWith("2001:db8:")) return false;
+    return /^2[0-9a-f]{3}:|^3[0-9a-f]{3}:/i.test(value);
+  }
+  return false;
+}
+
+async function resolvesOnlyToPublicAddresses(host, lookupImpl) {
+  try {
+    const records = await lookupImpl(host, { all: true, verbatim: true });
+    return Array.isArray(records) && records.length > 0 &&
+      records.every((record) => isPublicAddress(record.address));
   } catch {
     return false;
   }
@@ -49,7 +90,7 @@ async function readBoundedBody(response) {
   return text;
 }
 
-export async function fetchOriginalSources(results, fetchImpl = fetch) {
+export async function fetchOriginalSources(results, fetchImpl = fetch, lookupImpl = lookup) {
   const candidates = (Array.isArray(results) ? results : []).slice(0, 5);
   return Promise.all(candidates.map(async (source) => {
     const base = { ...source, pageStatus: "snippet_only", pageText: "" };
@@ -59,6 +100,8 @@ export async function fetchOriginalSources(results, fetchImpl = fetch) {
     try {
       for (let redirectCount = 0; redirectCount <= 2; redirectCount += 1) {
         if (!isSafeSourceUrl(currentUrl)) return { ...base, pageStatus: "rejected_redirect" };
+        const host = new URL(currentUrl).hostname.replace(/^\\[|\\]$/g, "");
+        if (!await resolvesOnlyToPublicAddresses(host, lookupImpl)) return { ...base, pageStatus: "rejected_host" };
         const response = await fetchImpl(currentUrl, {
           method: "GET",
           redirect: "manual",
