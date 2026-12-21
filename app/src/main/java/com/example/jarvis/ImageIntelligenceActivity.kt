@@ -12,6 +12,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -103,7 +105,7 @@ class ImageIntelligenceActivity : ComponentActivity() {
                     }
                     if (answer.isNotBlank()) {
                         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF0B1A2B))) {
-                            Text(answer, Modifier.padding(12.dp), color = Color.White)
+                            Text(answer, Modifier.padding(12.dp).heightIn(max = 190.dp).verticalScroll(rememberScrollState()), color = Color.White)
                         }
                     }
                     Spacer(Modifier.height(12.dp))
@@ -179,7 +181,7 @@ class ImageIntelligenceActivity : ComponentActivity() {
             current = current.cause
             depth++
         }
-        return parts.joinToString("\\nCaused by: ")
+        return parts.joinToString("\nCaused by: ")
     }
 
     private fun loadGalleryImage(uri: Uri) {
@@ -192,11 +194,26 @@ class ImageIntelligenceActivity : ComponentActivity() {
     }
 
     private fun analyzeImage(bitmap: Bitmap, question: String): JSONObject {
+        // Vercel Functions reject request bodies above 4.5 MB before the handler runs.
+        // Base64 adds ~33% overhead, so resize and compress to keep the full JSON body safely below that limit.
+        val maxDimension = 1280
+        val scale = minOf(1f, maxDimension.toFloat() / maxOf(bitmap.width, bitmap.height))
+        val uploadBitmap = if (scale < 1f) {
+            Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1),
+                (bitmap.height * scale).toInt().coerceAtLeast(1), true)
+        } else bitmap
         val bytes = ByteArrayOutputStream().use { out ->
-            bitmap.copy(Bitmap.Config.ARGB_8888, true).compress(Bitmap.CompressFormat.JPEG, 82, out)
+            var quality = 76
+            do {
+                out.reset()
+                uploadBitmap.compress(Bitmap.CompressFormat.JPEG, quality, out)
+                quality -= 8
+            } while (out.size() > 2_500_000 && quality >= 44)
             out.toByteArray()
         }
-        require(bytes.size <= 6 * 1024 * 1024) { "Image is too large after compression. Choose a smaller image." }
+        require(bytes.size <= 2_500_000) {
+            "Image could not be compressed below the safe upload limit. Choose a smaller image."
+        }
         val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
         val body = JSONObject().put("action", "analyze").put("mime", "image/jpeg")
             .put("image", "data:image/jpeg;base64,$encoded").put("question", question)
