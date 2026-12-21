@@ -22,6 +22,15 @@ test("private and reserved IP destinations are rejected", () => {
   assert.equal(isPublicAddress("2606:4700:4700::1111"), true);
 });
 
+test("hostname resolving to a private address is rejected before fetch", async () => {
+  let requested = false;
+  const fetchMock = async () => { requested = true; throw new Error("must not fetch"); };
+  const privateLookup = async () => [{ address: "10.0.0.8", family: 4 }];
+  const [result] = await fetchOriginalSources([{ title: "Internal target", url: "https://example.com/private" }], fetchMock, privateLookup);
+  assert.equal(result.pageStatus, "rejected_host");
+  assert.equal(requested, false);
+});
+
 test("HTML extraction removes scripts and navigation and decodes common entities", () => {
   const text = extractReadableText("<html><script>secret()</script><nav>menu</nav><article><h1>Title</h1><p>A &amp; B are here.</p></article></html>");
   assert.match(text, /Title/);
