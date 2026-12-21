@@ -859,6 +859,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     return
                 }
 
+                val accessibilityReply = handleAccessibilityCommand(command)
+                if (accessibilityReply != null) {
+                    messages = messages + ("YOU" to command) + ("JARVIS" to accessibilityReply)
+                    input = ""
+                    status = "ANDROID ACCESSIBILITY CONTROL"
+                    speak(accessibilityReply, language)
+                    return
+                }
+
                 val ultronReply = handleMasterControlCommand(command)
                 if (ultronReply != null) {
                     messages = messages + ("YOU" to command) + ("JARVIS" to ultronReply)
@@ -1579,6 +1588,50 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
         }, 2600L)
         return "Bijli ke paas thodi der hi rukna, baad mein mere paas hi aana, mere boss."
+    }
+
+    private fun handleAccessibilityCommand(command: String): String? {
+        if (BuildConfig.FLAVOR != "jarvis") return null
+        val normalized = command.trim().lowercase(Locale.ROOT)
+            .replace(Regex("\\s+"), " ")
+        if (normalized in setOf(
+                "accessibility status", "check accessibility status", "phone control status"
+            )) {
+            return if (JarvisAccessibilityService.isEnabled(this)) {
+                "JARVIS Accessibility Service is enabled. Explicit phone navigation commands are available."
+            } else {
+                "JARVIS Accessibility Service is not enabled. Say 'open accessibility settings' and enable JARVIS Phone Control manually."
+            }
+        }
+        if (normalized in setOf(
+                "open accessibility settings", "enable accessibility service",
+                "setup accessibility", "set up accessibility"
+            )) {
+            JarvisAccessibilityService.openAccessibilitySettings(this)
+            return "Android Accessibility settings opened. Select JARVIS Phone Control and enable it yourself after reviewing the permission disclosure."
+        }
+        val action = when (normalized) {
+            "back", "go back", "press back", "navigate back" ->
+                JarvisAccessibilityService.NavigationAction.BACK
+            "home", "go home", "open home screen", "go to home screen" ->
+                JarvisAccessibilityService.NavigationAction.HOME
+            "recent apps", "show recent apps", "open recent apps" ->
+                JarvisAccessibilityService.NavigationAction.RECENT_APPS
+            "open notifications", "show notifications", "pull down notifications" ->
+                JarvisAccessibilityService.NavigationAction.NOTIFICATIONS
+            "open quick settings", "show quick settings" ->
+                JarvisAccessibilityService.NavigationAction.QUICK_SETTINGS
+            else -> null
+        } ?: return null
+
+        if (!JarvisAccessibilityService.isEnabled(this)) {
+            return "Phone control is not enabled. Open Android Accessibility settings and manually enable JARVIS Phone Control first."
+        }
+        return if (JarvisAccessibilityService.performNavigation(action)) {
+            "Phone navigation command completed."
+        } else {
+            "Android did not accept the navigation action. Check that JARVIS Phone Control is still enabled."
+        }
     }
 
     private fun handleMasterControlCommand(command: String): String? {
