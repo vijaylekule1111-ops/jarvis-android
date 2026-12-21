@@ -2867,6 +2867,21 @@ private fun UnifiedTeamCommandCenter(
         animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Reverse),
         label = "core-pulse"
     )
+    val counterRotation by motion.animateFloat(
+        initialValue = 360f, targetValue = 0f,
+        animationSpec = infiniteRepeatable(tween(7200, easing = LinearEasing), RepeatMode.Restart),
+        label = "counter-orbit"
+    )
+    val surge by motion.animateFloat(
+        initialValue = 0.72f, targetValue = 1.18f,
+        animationSpec = infiniteRepeatable(tween(1500, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "energy-surge"
+    )
+    val particlePhase by motion.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing), RepeatMode.Restart),
+        label = "particle-phase"
+    )
 
     Column(
         modifier = Modifier.fillMaxWidth()
@@ -2929,28 +2944,57 @@ private fun UnifiedTeamCommandCenter(
                     val x = size.width * i / 10f
                     drawLine(cyan.copy(alpha = 0.045f), Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
                 }
-                // Central energy core and rotating orbital rings.
-                drawCircle(Color(0xFF00BFFF).copy(alpha = 0.10f + pulse * 0.10f), r * 1.75f, Offset(cx, cy))
+                // Layered reactor aura, counter-rotating orbital rings and animated energy arcs.
+                drawCircle(Color(0xFF00BFFF).copy(alpha = 0.07f + pulse * 0.12f), r * (1.82f + surge * 0.06f), Offset(cx, cy))
+                drawCircle(Color(0xFF087BFF).copy(alpha = 0.10f + pulse * 0.08f), r * 1.48f, Offset(cx, cy))
                 drawCircle(cyan.copy(alpha = 0.78f), r * 1.42f, Offset(cx, cy), style = Stroke(1.5.dp.toPx()))
                 drawCircle(Color(0xFF1C9EFF).copy(alpha = 0.78f), r * 1.18f, Offset(cx, cy), style = Stroke(2.dp.toPx()))
-                drawCircle(ice.copy(alpha = pulse), r * 0.88f, Offset(cx, cy), style = Stroke(1.2.dp.toPx()))
+                drawCircle(ice.copy(alpha = 0.35f + pulse * 0.55f), r * (0.88f + surge * 0.035f), Offset(cx, cy), style = Stroke(1.2.dp.toPx()))
                 drawCircle(Color(0xFF00D9FF).copy(alpha = 0.55f), r * 0.62f, Offset(cx, cy), style = Stroke(1.dp.toPx()))
-                for (i in 0..31) {
-                    val a = (i * 11.25 + rotation) * Math.PI / 180.0
-                    val inner = r * 1.20f
-                    val outer = r * if (i % 4 == 0) 1.53f else 1.39f
-                    val p1 = Offset(cx + kotlin.math.cos(a).toFloat() * inner, cy + kotlin.math.sin(a).toFloat() * inner)
-                    val p2 = Offset(cx + kotlin.math.cos(a).toFloat() * outer, cy + kotlin.math.sin(a).toFloat() * outer)
-                    drawLine(if (i % 4 == 0) ice else cyan.copy(alpha = 0.65f), p1, p2, if (i % 4 == 0) 2.dp.toPx() else 1.dp.toPx())
-                }
-                // Vertical energy beam and moving scan sweep.
-                drawLine(cyan.copy(alpha = 0.22f), Offset(cx, size.height * 0.04f), Offset(cx, size.height * 0.96f), 1.dp.toPx())
-                val scanY = size.height * (0.12f + scan * 0.76f)
-                drawLine(cyan.copy(alpha = 0.46f), Offset(size.width * 0.07f, scanY), Offset(size.width * 0.93f, scanY), 1.dp.toPx())
-                drawArc(cyan.copy(alpha = 0.9f), rotation, 82f, false,
+                // Opposing ring segments create a fast-moving mechanical reactor effect.
+                drawArc(cyan.copy(alpha = 0.96f), rotation, 112f, false,
                     topLeft = Offset(cx - r * 1.62f, cy - r * 1.62f),
                     size = androidx.compose.ui.geometry.Size(r * 3.24f, r * 3.24f),
-                    style = Stroke(2.5.dp.toPx()))
+                    style = Stroke(3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                drawArc(Color(0xFF2D83FF).copy(alpha = 0.92f), counterRotation, 76f, false,
+                    topLeft = Offset(cx - r * 1.30f, cy - r * 1.30f),
+                    size = androidx.compose.ui.geometry.Size(r * 2.60f, r * 2.60f),
+                    style = Stroke(2.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                drawArc(ice.copy(alpha = pulse), rotation * -0.72f, 48f, false,
+                    topLeft = Offset(cx - r * 0.98f, cy - r * 0.98f),
+                    size = androidx.compose.ui.geometry.Size(r * 1.96f, r * 1.96f),
+                    style = Stroke(1.7.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                // Radial energy spokes rotate around the core.
+                for (i in 0..47) {
+                    val a = (i * 7.5 + rotation * if (i % 2 == 0) 1.0 else -0.42) * Math.PI / 180.0
+                    val inner = r * if (i % 4 == 0) 1.08f else 1.22f
+                    val outer = r * if (i % 4 == 0) 1.56f else 1.34f
+                    val p1 = Offset(cx + kotlin.math.cos(a).toFloat() * inner, cy + kotlin.math.sin(a).toFloat() * inner)
+                    val p2 = Offset(cx + kotlin.math.cos(a).toFloat() * outer, cy + kotlin.math.sin(a).toFloat() * outer)
+                    drawLine(if (i % 4 == 0) ice.copy(alpha = 0.85f) else cyan.copy(alpha = 0.40f), p1, p2, if (i % 4 == 0) 2.dp.toPx() else 0.8.dp.toPx())
+                }
+                // Orbiting energy particles; decorative only, not device telemetry.
+                for (i in 0..19) {
+                    val angle = (i * 18.0 + particlePhase * 360.0 * if (i % 2 == 0) 1.0 else -1.0) * Math.PI / 180.0
+                    val orbit = r * (1.02f + (i % 3) * 0.19f)
+                    val x = cx + kotlin.math.cos(angle).toFloat() * orbit
+                    val y = cy + kotlin.math.sin(angle).toFloat() * orbit
+                    val radius = if (i % 4 == 0) 2.7.dp.toPx() else 1.5.dp.toPx()
+                    drawCircle(if (i % 4 == 0) ice.copy(alpha = pulse) else cyan.copy(alpha = 0.62f), radius, Offset(x, y))
+                }
+                // Pulsing central energy sphere and radial beam spokes.
+                drawCircle(Color(0xFF00D9FF).copy(alpha = 0.12f + pulse * 0.14f), r * 0.52f * surge, Offset(cx, cy))
+                for (i in 0..15) {
+                    val a = (i * 22.5 + counterRotation) * Math.PI / 180.0
+                    val p1 = Offset(cx + kotlin.math.cos(a).toFloat() * r * 0.24f, cy + kotlin.math.sin(a).toFloat() * r * 0.24f)
+                    val p2 = Offset(cx + kotlin.math.cos(a).toFloat() * r * 0.55f, cy + kotlin.math.sin(a).toFloat() * r * 0.55f)
+                    drawLine(ice.copy(alpha = 0.12f + pulse * 0.30f), p1, p2, 1.2.dp.toPx())
+                }
+                // Vertical energy beam and moving scan sweep.
+                drawLine(cyan.copy(alpha = 0.34f), Offset(cx, size.height * 0.04f), Offset(cx, size.height * 0.96f), 1.4.dp.toPx())
+                val scanY = size.height * (0.12f + scan * 0.76f)
+                drawLine(cyan.copy(alpha = 0.72f), Offset(size.width * 0.07f, scanY), Offset(size.width * 0.93f, scanY), 1.2.dp.toPx())
+                drawLine(ice.copy(alpha = 0.22f), Offset(size.width * 0.07f, scanY - 5.dp.toPx()), Offset(size.width * 0.93f, scanY - 5.dp.toPx()), 0.7.dp.toPx())
                 // Side console traces.
                 for (side in 0..1) {
                     val left = if (side == 0) size.width * 0.055f else size.width * 0.79f
