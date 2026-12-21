@@ -850,21 +850,21 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     return
                 }
 
-                val mayaReply = handleMayaControlCommand(command)
-                if (mayaReply != null) {
-                    messages = messages + ("YOU" to command) + ("MAYA" to mayaReply)
-                    input = ""
-                    status = "BIJLI CONTROL"
-                    speak(mayaReply, language)
-                    return
-                }
-
                 val accessibilityReply = handleAccessibilityCommand(command)
                 if (accessibilityReply != null) {
                     messages = messages + ("YOU" to command) + ("JARVIS" to accessibilityReply)
                     input = ""
                     status = "ANDROID ACCESSIBILITY CONTROL"
                     speak(accessibilityReply, language)
+                    return
+                }
+
+                val mayaReply = handleMayaControlCommand(command)
+                if (mayaReply != null) {
+                    messages = messages + ("YOU" to command) + ("MAYA" to mayaReply)
+                    input = ""
+                    status = "BIJLI CONTROL"
+                    speak(mayaReply, language)
                     return
                 }
 
