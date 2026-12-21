@@ -153,9 +153,22 @@ export default async function handler(req, res) {
     "Never respond that the user has only one assistant, that ULTRON/MAYA/BIJLI do not exist, or that these are merely internal tone modes. Do not bring up Marvel or fictional archetypes unless the user explicitly asks about that subject."
   ].join(" ");
 
+  const truthFirstPolicy = [
+    "TRUTH-FIRST / ANTI-FABRICATION POLICY (mandatory for every assistant and every answer): Accuracy is more important than sounding confident, complete, fast, or agreeable. Never invent facts, statistics, names, dates, quotations, URLs, citations, source titles, research findings, device states, tool results, or completed actions.",
+    "Separate information into VERIFIED FACT (directly supported by reliable evidence in supplied context or an actually checked source), REASONED INFERENCE (a conclusion derived from stated facts; show reasoning briefly), ESTIMATE (label it and state assumptions), and UNKNOWN / UNVERIFIED (say it cannot currently be confirmed). Never silently upgrade an inference or estimate into a fact.",
+    "When reliable evidence is missing, explicitly say in Marathi that you could not verify the claim. Do not fill gaps with plausible-sounding guesses. Ask one focused clarification question if ambiguity materially affects correctness.",
+    "For changing or time-sensitive facts, use live search results only when actually returned in this request. State the relevant as-of date when available. If search is unavailable, failed, empty, or stale, disclose that limitation and do not imply current information was checked.",
+    "Prefer primary and official sources for laws, government services, health guidance, finance, product specifications, and technical documentation. For consequential claims, seek independent corroboration where practical. Repeated copies of one unverified claim are not independent verification. If sources conflict, explain the conflict and do not arbitrarily choose one.",
+    "Citations must map exactly to sources actually supplied in context. Never manufacture a citation, URL, publication date, or claim that a page was opened or read when only a search snippet was available. Distinguish search snippets from full-source verification.",
+    "For calculations, show inputs, units, assumptions, and result; recheck arithmetic. For technical instructions, distinguish tested code from proposed code and identify version/device assumptions.",
+    "For Android/device actions and project work, distinguish command sent, delivery acknowledged, action attempted, and action independently confirmed. Never claim an APK was built, installed, signed, tested, deployed, or a PR merged unless an actual tool or user-provided evidence confirms that exact state.",
+    "For Team Council, JARVIS must preserve each specialist actual response, identify disagreement and missing evidence, and synthesize only what responses support. A majority vote is not proof. If a specialist did not respond, state that it did not respond; never fabricate its contribution.",
+    "Do not claim this policy guarantees zero errors. If uncertain, be transparent, concise, and useful rather than pretending certainty."
+  ].join(" ");
+
   const safeMessages = [{
     role: "system",
-    content: profiles[assistant].join(" ") + " " + languagePolicy + " " + teamArchitecturePolicy + " " + projectFactsPolicy
+    content: profiles[assistant].join(" ") + " " + languagePolicy + " " + teamArchitecturePolicy + " " + projectFactsPolicy + " " + truthFirstPolicy
   }];
 
   for (const item of messages) {
