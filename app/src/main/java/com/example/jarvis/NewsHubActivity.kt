@@ -40,6 +40,11 @@ class NewsHubActivity : ComponentActivity() {
                 NewsSource("ABP News", "हिंदी • Free YouTube Live", "https://www.youtube.com/@ABPNews/live"),
                 NewsSource("TV9 Bharatvarsh", "हिंदी • Free official live", "https://www.tv9hindi.com/youtube")
             )
+            val ePapers = listOf(
+                NewsSource("eSakal", "मराठी • सकाळ ई-पेपर", "https://epaper.esakal.com/smartepaper/UI/"),
+                NewsSource("eLokmat", "मराठी • लोकमत ई-पेपर", "https://epaper.lokmat.com/"),
+                NewsSource("eDeshonnati", "मराठी • देशोन्नती ई-पेपर", "https://epaper.deshonnati.com/")
+            )
             val documents = listOf(
                 NewsSource("भारत सरकार — Documents", "अधिकृत अहवाल / PDF", "https://www.india.gov.in/my-government/documents"),
                 NewsSource("PIB — Press Releases", "सरकारी बातम्या", "https://www.pib.gov.in/indexd.aspx"),
@@ -47,7 +52,11 @@ class NewsHubActivity : ComponentActivity() {
                 NewsSource("Digital Sansad Library", "संसदीय अहवाल / PDF", "https://sansad.in/ls/knowledge-centre/introduction"),
                 NewsSource("e-Gazette of India", "राजपत्र / अधिसूचना", "https://egazette.gov.in/")
             )
-            val activeSources = if (section == "LIVE NEWS") sources else documents
+            val activeSources = when (section) {
+                "LIVE NEWS" -> sources
+                "E-PAPERS" -> ePapers
+                else -> documents
+            }
             LaunchedEffect(section, selected) {
                 browser?.loadUrl(activeSources.getOrNull(selected)?.url ?: activeSources.first().url)
             }
@@ -57,10 +66,10 @@ class NewsHubActivity : ComponentActivity() {
             )) {
                 Column(Modifier.fillMaxSize().background(Color(0xFF050B16)).padding(12.dp)) {
                     Text("J.A.R.V.I.S. // INTELLIGENCE HUB", color = cyan, fontSize = 16.sp)
-                    Text("FREE LIVE NEWS • OFFICIAL DOCUMENT PORTALS", color = Color(0xFF9AB4C9), fontSize = 9.sp)
+                    Text("LIVE NEWS • MARATHI E-PAPERS • OFFICIAL DOCUMENTS", color = Color(0xFF9AB4C9), fontSize = 9.sp)
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("LIVE NEWS", "DOCUMENTS").forEach { item ->
+                        listOf("LIVE NEWS", "E-PAPERS", "DOCUMENTS").forEach { item ->
                             FilterChip(selected = section == item, onClick = {
                                 section = item
                                 selected = 0
@@ -103,7 +112,7 @@ class NewsHubActivity : ComponentActivity() {
                         },
                         update = { browser = it }
                     )
-                    Text("टीप: या विभागात फक्त मोफत अधिकृत YouTube / broadcaster links आहेत. चॅनेल live नसल्यास त्यांचे अधिकृत पेज किंवा उपलब्ध व्हिडिओ दिसतील. जाहिराती आणि इंटरनेट डेटा लागू शकतो.",
+                    Text("टीप: बातम्या व ई-पेपर संबंधित प्रकाशकांच्या अधिकृत संकेतस्थळांवर उघडतात. काही आवृत्त्या, संग्रह किंवा पृष्ठांसाठी नोंदणी / सदस्यता लागू शकते. जाहिराती आणि इंटरनेट डेटा लागू शकतो.",
                         color = Color(0xFF9AB4C9), fontSize = 9.sp, lineHeight = 13.sp)
                 }
             }
