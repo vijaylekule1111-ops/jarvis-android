@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { extractReadableText, fetchOriginalSources, isPublicAddress, isSafeSourceUrl } from "../api/source-verification.js";
 
+const publicLookup = async () => [{ address: "93.184.216.34", family: 4 }];
+
 test("only ordinary public hostname HTTP(S) source URLs are accepted", () => {
   assert.equal(isSafeSourceUrl("https://www.example.com/article"), true);
   assert.equal(isSafeSourceUrl("http://example.org"), true);
@@ -31,20 +33,20 @@ test("original page is marked checked only after readable HTML is fetched", asyn
   const fetchMock = async () => new Response("<html><article><h1>Official report</h1><p>" + "Verified evidence. ".repeat(20) + "</p></article></html>", {
     status: 200, headers: { "content-type": "text/html; charset=utf-8" }
   });
-  const [result] = await fetchOriginalSources([{ title: "Report", url: "https://example.com/report", excerpt: "snippet" }], fetchMock);
+  const [result] = await fetchOriginalSources([{ title: "Report", url: "https://example.com/report", excerpt: "snippet" }], fetchMock, publicLookup);
   assert.equal(result.pageStatus, "page_checked");
   assert.match(result.pageText, /Official report/);
 });
 
 test("unsafe redirect target is rejected and source remains snippet-only", async () => {
   const fetchMock = async () => new Response(null, { status: 302, headers: { location: "http://127.0.0.1/private" } });
-  const publicLookup = async () => [{ address: "93.184.216.34", family: 4 }];\n  const [result] = await fetchOriginalSources([{ title: "Redirect", url: "https://example.com/go" }], fetchMock, publicLookup);
+  const [result] = await fetchOriginalSources([{ title: "Redirect", url: "https://example.com/go" }], fetchMock, publicLookup);
   assert.equal(result.pageStatus, "rejected_redirect");
   assert.equal(result.pageText, "");
 });
 
 test("failed source fetch is never upgraded to page-checked", async () => {
   const fetchMock = async () => { throw new Error("network down"); };
-  const publicLookup = async () => [{ address: "93.184.216.34", family: 4 }];\n  const [result] = await fetchOriginalSources([{ title: "Unavailable", url: "https://example.com/a" }], fetchMock, publicLookup);
+  const [result] = await fetchOriginalSources([{ title: "Unavailable", url: "https://example.com/a" }], fetchMock, publicLookup);
   assert.equal(result.pageStatus, "fetch_error");
 });
