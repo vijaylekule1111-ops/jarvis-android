@@ -35,12 +35,10 @@ class NewsHubActivity : ComponentActivity() {
             var browser by remember { mutableStateOf<WebView?>(null) }
             val cyan = Color(0xFF45D7FF)
             val sources = listOf(
-                NewsSource("ABP माझा", "मराठी", "https://marathi.abplive.com/live-tv"),
-                NewsSource("ABP News", "हिंदी", "https://www.abplive.com/live-tv"),
-                NewsSource("Zee 24 Taas", "मराठी", "https://www.zee5.com/live-tv/zee-24-taas/0-9-zee24taas"),
-                NewsSource("TV9 Marathi", "मराठी", "https://www.zee5.com/live-tv/tv9-marathi/0-9-257"),
-                NewsSource("TV9 Bharatvarsh", "हिंदी", "https://www.zee5.com/live-tv/tv9-bharatvarsh/0-9-251"),
-                NewsSource("ZEE5 News Channels", "मराठी + हिंदी", "https://www.zee5.com/live-tv/genre/news-channels")
+                NewsSource("ABP माझा", "मराठी • Free YouTube Live", "https://www.youtube.com/@ABPMajha/live"),
+                NewsSource("TV9 Marathi", "मराठी • Free YouTube Live", "https://www.youtube.com/@TV9MarathiLive/live"),
+                NewsSource("ABP News", "हिंदी • Free YouTube Live", "https://www.youtube.com/@ABPNews/live"),
+                NewsSource("TV9 Bharatvarsh", "हिंदी • Free official live", "https://www.tv9hindi.com/youtube")
             )
             val documents = listOf(
                 NewsSource("भारत सरकार — Documents", "अधिकृत अहवाल / PDF", "https://www.india.gov.in/my-government/documents"),
@@ -59,7 +57,7 @@ class NewsHubActivity : ComponentActivity() {
             )) {
                 Column(Modifier.fillMaxSize().background(Color(0xFF050B16)).padding(12.dp)) {
                     Text("J.A.R.V.I.S. // INTELLIGENCE HUB", color = cyan, fontSize = 16.sp)
-                    Text("LIVE STREAMS • VERIFIED DOCUMENT PORTALS", color = Color(0xFF9AB4C9), fontSize = 9.sp)
+                    Text("FREE LIVE NEWS • OFFICIAL DOCUMENT PORTALS", color = Color(0xFF9AB4C9), fontSize = 9.sp)
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("LIVE NEWS", "DOCUMENTS").forEach { item ->
@@ -80,17 +78,12 @@ class NewsHubActivity : ComponentActivity() {
                     Text(activeSources.getOrNull(selected)?.language ?: "", color = cyan, fontSize = 10.sp)
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(onClick = {
-                            browser?.evaluateJavascript(
-                                "document.querySelectorAll('video').forEach(v => v.paused ? v.play() : v.pause());", null
-                            )
-                        }) { Text("PLAY / PAUSE", fontSize = 9.sp) }
                         OutlinedButton(onClick = { browser?.reload() }) { Text("RELOAD", fontSize = 9.sp) }
                         OutlinedButton(onClick = {
                             activeSources.getOrNull(selected)?.let {
                                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it.url)))
                             }
-                        }) { Text("OPEN EXTERNAL", fontSize = 9.sp) }
+                        }) { Text("OPEN OFFICIAL SOURCE", fontSize = 9.sp) }
                     }
                     Spacer(Modifier.height(8.dp))
                     AndroidView(
@@ -110,7 +103,7 @@ class NewsHubActivity : ComponentActivity() {
                         },
                         update = { browser = it }
                     )
-                    Text("टीप: Live playback आणि उपलब्धता संबंधित broadcaster/platform व इंटरनेटवर अवलंबून आहे. काही streams साठी login किंवा subscription लागू शकते.",
+                    Text("टीप: या विभागात फक्त मोफत अधिकृत YouTube / broadcaster links आहेत. चॅनेल live नसल्यास त्यांचे अधिकृत पेज किंवा उपलब्ध व्हिडिओ दिसतील. जाहिराती आणि इंटरनेट डेटा लागू शकतो.",
                         color = Color(0xFF9AB4C9), fontSize = 9.sp, lineHeight = 13.sp)
                 }
             }
