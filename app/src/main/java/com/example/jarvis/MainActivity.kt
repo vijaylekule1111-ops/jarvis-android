@@ -118,6 +118,18 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         pendingContactsPermissionAction = null
     }
 
+    private var pendingDirectCallNumber: String? = null
+    private val directCallPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val number = pendingDirectCallNumber
+        pendingDirectCallNumber = null
+        if (granted && !number.isNullOrBlank()) {
+            runCatching { startActivity(Intent(Intent.ACTION_CALL, Uri.parse("tel:" + Uri.encode(number)))) }
+                .onFailure { Toast.makeText(this, "Could not place the call.", Toast.LENGTH_LONG).show() }
+        } else if (!granted) {
+            Toast.makeText(this, "Phone permission denied. Use the dialer to call manually.", Toast.LENGTH_LONG).show()
+        }
+    }
+
     private val speechLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             if (result.resultCode == RESULT_OK) {
@@ -1920,8 +1932,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             val phone = nums.firstOrNull()
                             when (action) {
                                 "call" -> if (phone.isNullOrBlank()) onReply("No phone number is saved for " + display + ".") else {
-                                    startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + phone)))
-                                    onReply("Opening the dialer for " + display + ". Review the number and tap Call.")
+                                    val safeNumber = phone.trim()
+                                    pendingDirectCallNumber = safeNumber
+                                    if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
+                                        startActivity(Intent(Intent.ACTION_CALL, Uri.parse("tel:" + Uri.encode(safeNumber))))
+                                        onReply("Calling " + display + " now.")
+                                    } else {
+                                        onReply("Android phone permission is required. Approve the system permission to place this call directly.")
+                                        directCallPermissionLauncher.launch(Manifest.permission.CALL_PHONE)
+                                    }
                                 }
                                 "whatsapp" -> if (phone.isNullOrBlank()) onReply("No phone number is saved for " + display + ".") else {
                                     val rawDigits = phone.filter { it.isDigit() }
