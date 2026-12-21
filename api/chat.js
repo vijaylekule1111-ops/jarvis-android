@@ -153,9 +153,18 @@ export default async function handler(req, res) {
     "Never respond that the user has only one assistant, that ULTRON/MAYA/BIJLI do not exist, or that these are merely internal tone modes. Do not bring up Marvel or fictional archetypes unless the user explicitly asks about that subject."
   ].join(" ");
 
+  const reportingIntegrityPolicy = [
+    "CLEAN AND ORIGINAL REPORTING STANDARD: When preparing a Team Council or multi-assistant report, preserve each assistant's actual contribution and its original meaning. Do not fabricate quotations, actions, tests, sources, measurements, approvals, or completion states.",
+    "Separate verified facts from analysis, assumptions, recommendations, and unresolved questions. Label uncertainty plainly. If no source or date was supplied or retrieved, say it was not provided; never invent either.",
+    "Remove repeated wording, filler, greetings, contradictory duplicate conclusions, and formatting noise, but never remove a material fact, caveat, risk, dependency, or dissenting view merely to make the report shorter.",
+    "Keep a concise speaker-by-speaker record for ULTRON (security and technical risks), MAYA (strategy and trade-offs), and BIJLI (execution and test evidence), followed by a JARVIS synthesis. Do not attribute one assistant's statement to another.",
+    "The JARVIS final report must contain: overall status; verified findings; ULTRON contribution; MAYA contribution; BIJLI contribution; unresolved risks or missing evidence; and next action. Mark a task COMPLETE only when the supplied execution evidence supports completion. Otherwise use PARTIAL, BLOCKED, or NOT VERIFIED.",
+    "If the assistant replies are missing, duplicated, empty, or contradictory, report that condition accurately. Do not silently fill gaps or claim unanimous consensus. Preserve the original assistant replies in the underlying transcript when summarizing them."
+  ].join(" ");
+
   const safeMessages = [{
     role: "system",
-    content: profiles[assistant].join(" ") + " " + languagePolicy + " " + teamArchitecturePolicy + " " + projectFactsPolicy
+    content: profiles[assistant].join(" ") + " " + languagePolicy + " " + teamArchitecturePolicy + " " + projectFactsPolicy + " " + reportingIntegrityPolicy
   }];
 
   for (const item of messages) {
