@@ -95,7 +95,7 @@ class ImageIntelligenceActivity : ComponentActivity() {
                                         history = readHistory()
                                     }.onFailure { error ->
                                         status = "ANALYSIS FAILED • DETAILS SHOWN BELOW"
-                                        answer = "IMAGE ANALYSIS ERROR\n" + (error.message ?: error.javaClass.simpleName)
+                                        answer = "IMAGE ANALYSIS ERROR\n" + formatDiagnostic(error)
                                     }
                                 }
                             }.start()
@@ -123,7 +123,7 @@ class ImageIntelligenceActivity : ComponentActivity() {
                                             status = "IMAGE SEARCH • ${searchResults.size} RESULTS"
                                         }.onFailure { error ->
                                             status = "IMAGE SEARCH FAILED • DETAILS SHOWN BELOW"
-                                            answer = "IMAGE SEARCH ERROR\n" + (error.message ?: error.javaClass.simpleName)
+                                            answer = "IMAGE SEARCH ERROR\n" + formatDiagnostic(error)
                                         }
                                     }
                                 }.start()
@@ -166,6 +166,20 @@ class ImageIntelligenceActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+
+    private fun formatDiagnostic(error: Throwable): String {
+        val parts = mutableListOf<String>()
+        var current: Throwable? = error
+        var depth = 0
+        while (current != null && depth < 4) {
+            val detail = current.message?.takeIf { it.isNotBlank() } ?: "(no message)"
+            parts += current.javaClass.simpleName + ": " + detail
+            current = current.cause
+            depth++
+        }
+        return parts.joinToString("\\nCaused by: ")
     }
 
     private fun loadGalleryImage(uri: Uri) {

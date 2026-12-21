@@ -60,13 +60,16 @@ export default async function handler(req, res) {
     });
     const data = await upstream.json().catch(() => ({}));
     if (!upstream.ok) {
-      console.error("Groq vision error:", upstream.status, data?.error?.code || "provider_error");
-      return res.status(502).json({ error: "Image analysis provider returned HTTP " + upstream.status });
+      const providerMessage = String(data?.error?.message || data?.message || "No provider detail returned").slice(0, 300);
+      console.error("Groq vision error:", upstream.status, data?.error?.code || "provider_error", providerMessage);
+      return res.status(502).json({ error: "Image analysis provider returned HTTP " + upstream.status + ": " + providerMessage });
     }
     const reply = data?.choices?.[0]?.message?.content?.trim();
     if (!reply) return res.status(502).json({ error: "Image analysis returned an empty response." });
     return res.status(200).json({ reply, model: process.env.GROQ_VISION_MODEL || "qwen/qwen3.8-27b", history: "device_only", retentionDays: 30, note: HISTORY_NOTE });
-  } catch {
-    return res.status(502).json({ error: "Image analysis service is unavailable." });
+  } catch (error) {
+    const detail = String(error?.message || error?.name || "Unknown upstream error").slice(0, 240);
+    console.error("Groq vision request failed:", detail);
+    return res.status(502).json({ error: "Image analysis service is unavailable: " + detail });
   }
 }
