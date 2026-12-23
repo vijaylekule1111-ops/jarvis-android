@@ -28,6 +28,11 @@ android {
             applicationId = "com.example.bijli"
             resValue("string", "app_name", "BIJLI")
         }
+        create("bookmycar") {
+            dimension = "assistant"
+            applicationId = "com.example.bookmycar"
+            resValue("string", "app_name", "BOOK MY CAR")
+        }
     }
     defaultConfig {
         applicationId = "com.example.jarvis"

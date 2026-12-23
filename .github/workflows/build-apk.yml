@@ -1,4 +1,4 @@
-name: Build signed JARVIS, ULTRON, MAYA and BIJLI Release APKs
+name: Build signed JARVIS, ULTRON, MAYA, BIJLI and BOOK MY CAR Release APKs
 
 on:
   workflow_dispatch:
@@ -55,7 +55,7 @@ jobs:
           test -n "$ANDROID_KEYSTORE_PASSWORD"
           test -n "$ANDROID_KEY_ALIAS"
           test -n "$ANDROID_KEY_PASSWORD"
-          gradle --no-daemon :app:assembleJarvisRelease :app:assembleUltronRelease :app:assembleMayaRelease :app:assembleBijliRelease
+          gradle --no-daemon :app:assembleJarvisRelease :app:assembleUltronRelease :app:assembleMayaRelease :app:assembleBijliRelease :app:assembleBookmycarRelease
       - name: Upload JARVIS Release APK
         uses: actions/upload-artifact@v4
         with:
@@ -79,4 +79,11 @@ jobs:
         with:
           name: BIJLI-signed-Release-APK
           path: app/build/outputs/apk/bijli/release/*.apk
+          if-no-files-found: error
+
+      - name: Upload BOOK MY CAR Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: BOOK-MY-CAR-signed-Release-APK
+          path: app/build/outputs/apk/bookmycar/release/*.apk
           if-no-files-found: error
