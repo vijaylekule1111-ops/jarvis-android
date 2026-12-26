@@ -248,7 +248,7 @@ class WakeWordService : Service() {
                     }
                     MotionEvent.ACTION_UP -> {
                         if (!moved) {
-                            val launch = Intent(this@WakeWordService, MainActivity::class.java)
+                            val launch = Intent(this@WakeWordService, IronManHudActivity::class.java)
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                             startActivity(launch)
                         }
