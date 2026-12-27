@@ -18,6 +18,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.concurrent.thread
 
 private data class MasteryLevel(
     val number: Int,
@@ -58,6 +63,10 @@ class AiMasteryActivity : ComponentActivity() {
                 }
             }
             var expanded by remember { mutableIntStateOf(1) }
+            var trainerQuestion by remember { mutableStateOf("") }
+            var trainerAnswer by remember { mutableStateOf("") }
+            var trainerError by remember { mutableStateOf("") }
+            var trainerLoading by remember { mutableStateOf(false) }
             val totalTasks = levels.sumOf { it.practice.size }
             val doneCount = completed.size
             val cyan = Color(0xFF42D9FF)
@@ -83,6 +92,73 @@ class AiMasteryActivity : ComponentActivity() {
                         }
                     }
                     Spacer(Modifier.height(14.dp))
+                    if (expanded == 1) {
+                        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0A1929)), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, cyan.copy(alpha = .7f), RoundedCornerShape(16.dp))) {
+                            Column(Modifier.padding(14.dp)) {
+                                Text("LEVEL 1 • AI TRAINER", color = cyan, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                Text("मराठीत प्रश्न विचारा. JARVIS तुम्हाला prompt लिहिणे, संशोधन आणि तथ्य पडताळणी शिकवेल.", color = Color(0xFFD4E5F0), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp, bottom = 10.dp))
+                                OutlinedTextField(
+                                    value = trainerQuestion,
+                                    onValueChange = { trainerQuestion = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("तुमचा प्रश्न लिहा", color = Color(0xFF9CB4C6)) },
+                                    minLines = 2,
+                                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = cyan, unfocusedBorderColor = Color(0xFF315064), cursorColor = cyan)
+                                )
+                                Button(
+                                    onClick = {
+                                        val question = trainerQuestion.trim()
+                                        if (question.isNotEmpty() && !trainerLoading) {
+                                            trainerLoading = true
+                                            trainerError = ""
+                                            trainerAnswer = ""
+                                            thread {
+                                                var result = ""
+                                                var error = ""
+                                                try {
+                                                    val connection = (URL("https://jarvis-android-sigma.vercel.app/api/chat").openConnection() as HttpURLConnection).apply {
+                                                        requestMethod = "POST"
+                                                        connectTimeout = 15000
+                                                        readTimeout = 45000
+                                                        doOutput = true
+                                                        setRequestProperty("Content-Type", "application/json")
+                                                    }
+                                                    val prompt = "तुम्ही JARVIS AI Mastery Level 1 चे वैयक्तिक प्रशिक्षक आहात. वापरकर्त्याला मराठीत सोप्या टप्प्यांत शिकवा. त्याच्या प्रश्नाचे उत्तर देताना योग्य prompt कसा लिहावा, माहिती/दावे कसे पडताळावेत आणि छोटा practical सराव द्या. अप्रमाणित गोष्ट तथ्य म्हणून सांगू नका. प्रश्न: $question"
+                                                    val payload = JSONObject().put("assistant", "jarvis").put("max_tokens", 600)
+                                                        .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
+                                                    connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+                                                    val code = connection.responseCode
+                                                    val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                                                    val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                                                    val json = JSONObject(body)
+                                                    if (code in 200..299) result = json.optString("reply") else error = json.optString("error", "AI सेवा सध्या उपलब्ध नाही.")
+                                                    connection.disconnect()
+                                                } catch (e: Exception) {
+                                                    error = "कनेक्शन समस्या. इंटरनेट तपासा आणि पुन्हा प्रयत्न करा."
+                                                }
+                                                runOnUiThread {
+                                                    trainerAnswer = result
+                                                    trainerError = error
+                                                    trainerLoading = false
+                                                }
+                                            }
+                                        }
+                                    },
+                                    enabled = trainerQuestion.isNotBlank() && !trainerLoading,
+                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                                ) {
+                                    if (trainerLoading) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                    else Text("JARVIS ला विचारा")
+                                }
+                                if (trainerError.isNotBlank()) Text(trainerError, color = Color(0xFFFFA6A6), fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
+                                if (trainerAnswer.isNotBlank()) {
+                                    Text("JARVIS TRAINER", color = cyan, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
+                                    Text(trainerAnswer, color = Color(0xFFD4E5F0), fontSize = 14.sp, modifier = Modifier.padding(top = 5.dp))
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                    }
                     levels.forEach { level ->
                         val levelTasks = level.practice.mapIndexed { index, _ -> "L${level.number}_${index}" }
                         val levelDone = levelTasks.count { completed.contains(it) }
