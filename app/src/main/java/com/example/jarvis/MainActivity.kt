@@ -1123,6 +1123,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             ) {
                                 Text("LOCATION & NAVIGATION  •  GOOGLE MAPS", fontSize = 10.sp, letterSpacing = 0.6.sp)
                             }
+                            Spacer(Modifier.height(6.dp))
+                            OutlinedButton(
+                                onClick = { startActivity(Intent(this@MainActivity, AiMasteryActivity::class.java)) },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = accent)
+                            ) {
+                                Text("AI MASTERY FRAMEWORK  •  5 LEVELS / LEARNING / AUTOMATION", fontSize = 10.sp, letterSpacing = 0.35.sp)
+                            }
                         }
                         Spacer(Modifier.height(12.dp))
                         // No synthetic reactor telemetry or fabricated power metrics.
